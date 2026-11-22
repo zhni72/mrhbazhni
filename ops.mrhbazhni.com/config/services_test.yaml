@@ -1,0 +1,37 @@
+services:
+    test.ops_recovery_lookup:
+        alias: App\Security\Mfa\OpsRecoveryLookupFingerprinter
+        public: true
+    test.ops_recovery_batches:
+        alias: App\Security\Mfa\OpsRecoveryBatchRepository
+        public: true
+    test.ops_recovery_service:
+        alias: App\Security\Mfa\OpsRecoveryBatchService
+        public: true
+    test.ops_recent_mfa:
+        alias: App\Security\Mfa\OpsRecentMfaRequirement
+        public: true
+    test.ops_replay_repository:
+        alias: App\Security\Mfa\OpsTotpReplayRepository
+        public: true
+    test.ops_replay_fingerprinter:
+        alias: App\Security\Mfa\OpsTotpReplayFingerprinter
+        public: true
+    test.ops_mfa_cipher:
+        alias: App\Security\Mfa\OpsMfaSecretCipher
+        public: true
+    test.ops_totp_repository:
+        alias: App\Security\Mfa\OpsTotpRepository
+        public: true
+    test.ops_recovery_repository:
+        alias: App\Security\Mfa\OpsRecoveryCodeRepository
+        public: true
+    test.ops_recovery_hasher:
+        alias: App\Security\Mfa\OpsRecoveryCodeHasher
+        public: true
+    test.ops_totp_factory:
+        alias: App\Security\Mfa\OpsTotpVerificationFactory
+        public: true
+    test.ops_scheb_persister:
+        alias: App\Security\Mfa\OpsSchebPersister
+        public: true

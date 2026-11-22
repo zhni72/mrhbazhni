@@ -1,0 +1,3 @@
+api:
+    resource: ../src/Http/
+    type: attribute

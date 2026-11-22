@@ -1,0 +1,79 @@
+security:
+    expose_security_errors: none
+    session_fixation_strategy: migrate
+    # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
+    providers:
+        ops_users:
+            id: App\Security\Identity\OpsUserProvider
+
+    firewalls:
+        main:
+            lazy: true
+            stateless: false
+            provider: ops_users
+            user_checker: App\Security\Identity\OpsUserChecker
+            custom_authenticators:
+                - App\Security\Authentication\OpsLoginAuthenticator
+            entry_point: App\Security\Authentication\OpsLoginAuthenticator
+            two_factor:
+                auth_form_path: ops_mfa_challenge
+                check_path: ops_mfa_check
+                post_only: true
+                enable_csrf: true
+                csrf_token_manager: security.csrf.token_manager
+                csrf_token_id: ops_main_totp
+                csrf_parameter: _csrf_token
+                always_use_default_target_path: true
+                default_target_path: /auth/mfa-complete
+                remember_me_sets_trusted: false
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
+                cache_pool: cache.rate_limiter
+            logout:
+                path: ops_logout
+                target: /login
+                enable_csrf: true
+                csrf_token_id: logout
+                csrf_parameter: _csrf_token
+                invalidate_session: true
+
+            # Activate different ways to authenticate:
+            # https://symfony.com/doc/current/security.html#the-firewall
+
+            # https://symfony.com/doc/current/security/impersonating_user.html
+            # switch_user: true
+
+    # Note: Only the *first* matching rule is applied
+    access_control:
+        - { path: '^/login$', roles: PUBLIC_ACCESS, methods: [GET, POST] }
+        - { path: '^/auth/primary$', roles: ROLE_OPS_USER, methods: [GET, HEAD] }
+        - { path: '^/logout$', roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: '^/mfa/(challenge|check)$', roles: IS_AUTHENTICATED_2FA_IN_PROGRESS }
+        - { path: '^/mfa/enroll$', roles: ROLE_OPS_USER, methods: [GET, POST] }
+        - { path: '^/mfa/enroll/confirm$', roles: ROLE_OPS_USER, methods: [POST] }
+        - { path: '^/auth/mfa-complete$', roles: ROLE_OPS_USER, methods: [GET, HEAD] }
+        - { path: '^/auth/recovery$', roles: ROLE_OPS_USER, methods: [GET, HEAD] }
+        - { path: '^/auth/recovery/totp-replacement$', roles: ROLE_OPS_USER, methods: [GET, HEAD] }
+        - { path: '^/auth/recovery/totp-replacement/(start|confirm)$', roles: ROLE_OPS_USER, methods: [POST] }
+        - { path: '^/mfa/recovery-codes$', roles: ROLE_OPS_USER, methods: [GET, HEAD] }
+        - { path: '^/mfa/recovery-codes/(generate|regenerate)$', roles: ROLE_OPS_USER, methods: [POST] }
+        - { path: '^/admin/security/rbac(?:/|$)', roles: ROLE_OPS_USER, methods: [GET, HEAD, POST] }
+        - { path: '^/tours(?:/[1-9][0-9]{0,19}(?:/provision)?)?$', roles: [OPS_PERMISSION_TOURS_VIEW, OPS_PERMISSION_ORGANIZED_TRIPS_VIEW], methods: [GET, HEAD, POST] }
+        # Reserved technical marker: never granted by any C4C2 user/authenticator.
+        - { path: '^/', roles: ROLE_OPS_MFA_COMPLETE }
+
+when@test:
+    security:
+        password_hashers:
+            # Password hashers are resource-intensive by design to ensure security.
+            # In tests, it's safe to reduce their cost to improve performance.
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4 # Lowest possible value for bcrypt
+                time_cost: 3 # Lowest possible value for argon
+                memory_cost: 10 # Lowest possible value for argon

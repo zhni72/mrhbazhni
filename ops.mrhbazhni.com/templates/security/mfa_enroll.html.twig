@@ -1,0 +1,25 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Authentification renforcée{% endblock %}
+{% block content %}
+    <h1>Authentification renforcée</h1>
+    {% if secret %}
+        <img src="{{ qr }}" width="256" height="256" style="max-width:100%;height:auto" alt="Code de configuration de l’authentificateur">
+        <p>Clé de configuration manuelle : <code>{{ secret }}</code></p>
+        <form method="post" action="{{ path('ops_mfa_enroll_confirm') }}">
+            <label for="auth-code">Code de l’authentificateur
+                <input id="auth-code" name="_auth_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+            </label>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_enroll') }}">
+            <button type="submit">Confirmer l’activation</button>
+        </form>
+    {% else %}
+        <form method="post" action="{{ path('ops_mfa_enroll') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_enroll') }}">
+            <button type="submit">Configurer l’authentificateur</button>
+        </form>
+    {% endif %}
+    <form method="post" action="{{ path('ops_logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+        <button type="submit">Se déconnecter</button>
+    </form>
+{% endblock %}

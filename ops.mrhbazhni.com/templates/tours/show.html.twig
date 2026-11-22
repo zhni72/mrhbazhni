@@ -1,0 +1,50 @@
+{% extends 'tours/layout.html.twig' %}
+{% block title %}{{ tour.operationalLabel }}{% endblock %}
+{% block heading %}{{ tour.operationalLabel }}{% endblock %}
+{% block content %}
+    <nav aria-label="Navigation Tours"><a href="{{ path('ops_tours') }}">Retour aux tours</a></nav>
+    {% if result is defined %}<p class="notice error" role="alert">{{ result.message }}</p>{% endif %}
+    <section aria-labelledby="identity">
+        <h2 id="identity">Fiche opérationnelle</h2>
+        <dl>
+            <dt>Référence OPS</dt><dd>{{ tour.id }}</dd>
+            <dt>Produit lié</dt><dd>{{ tour.productId ?? 'Non renseigné' }}</dd>
+            <dt>Type</dt><dd>{{ tour.type.label }}</dd>
+            <dt>Statut opérationnel</dt><dd>{{ tour.operationalStatus ?? 'Non renseigné' }}</dd>
+            <dt>Durée</dt><dd>{% if tour.durationMinutes is not null %}{{ tour.durationMinutes }} minutes{% else %}Non renseignée{% endif %}</dd>
+            <dt>Minimum par réservation</dt><dd>{{ tour.minCapacity ?? 'Non renseigné' }}</dd>
+            <dt>Maximum par réservation</dt><dd>{{ tour.maxCapacity ?? 'Non renseigné' }}</dd>
+            <dt>Prix opérationnel adulte</dt><dd>{{ tour.adultPrice ?? 'Non renseigné' }}{% if tour.adultPrice is not null %} {{ tour.currency ?? '' }}{% endif %}</dd>
+            <dt>Prix opérationnel enfant</dt><dd>{{ tour.childPrice ?? 'Non renseigné' }}{% if tour.childPrice is not null %} {{ tour.currency ?? '' }}{% endif %}</dd>
+            <dt>État provisioning connu</dt><dd>{{ tour.provisioningState.label }}</dd>
+            <dt>Disponibilité provisioning</dt><dd>{{ provisioning_state.label }}</dd>
+        </dl>
+        {% if provisioning_state.value == 'BACKEND_UNAVAILABLE' %}
+            <p class="notice">Le service de provisioning n’est pas encore raccordé.</p>
+        {% endif %}
+        {% if can_provision %}
+            <form class="inline" method="post" action="{{ path('ops_tour_provision', {tourId: tour.id}) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('tour_provision:' ~ tour.id) }}">
+                <button type="submit">Provisionner</button>
+            </form>
+        {% endif %}
+    </section>
+    <section aria-labelledby="slots">
+        <h2 id="slots">Créneaux</h2>
+        {% for slot in tour.slots %}
+            <p>{{ slot.start_time ?? 'Horaire non renseigné' }}{% if slot.end_time is defined %} / {{ slot.end_time }}{% endif %}{% if slot.status is defined %} · {{ slot.status }}{% endif %}</p>
+        {% else %}<p class="muted">Aucun créneau connu.</p>{% endfor %}
+    </section>
+    <section aria-labelledby="departures">
+        <h2 id="departures">Départs</h2>
+        {% for departure in tour.departures %}
+            <p>{{ departure.departure_date ?? 'Date non renseignée' }} · {{ departure.reference_start_time ?? 'Horaire non renseigné' }}{% if departure.capacity_total is defined %} · Capacité totale : {{ departure.capacity_total }}{% endif %}{% if departure.status is defined %} · {{ departure.status }}{% endif %}</p>
+        {% else %}<p class="muted">Aucun départ connu.</p>{% endfor %}
+    </section>
+    <section aria-labelledby="pickups">
+        <h2 id="pickups">Points de prise en charge</h2>
+        {% for pickup in tour.pickups %}
+            <p>{{ pickup.meeting_point ?? 'Lieu non renseigné' }}{% if pickup.city is defined %} · {{ pickup.city }}{% endif %}{% if pickup.pickup_time is defined %} · {{ pickup.pickup_time }}{% endif %}</p>
+        {% else %}<p class="muted">Aucun point de prise en charge connu.</p>{% endfor %}
+    </section>
+{% endblock %}

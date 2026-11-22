@@ -1,0 +1,15 @@
+scheb_two_factor:
+    persister: App\Security\Mfa\OpsSchebPersister
+    totp:
+        enabled: true
+        issuer: MRHBA ZHNI OPS
+        server_name: MRHBA ZHNI OPS
+        form_renderer: App\Security\Mfa\OpsMfaFormRenderer
+        leeway: 0
+    backup_codes:
+        enabled: true
+        manager: App\Security\Mfa\OpsRecoveryBackupCodeManager
+    # OPS uses its atomic DB replay subscriber, never a best-effort cache gate.
+    code_reuse_cache: null
+# Trusted-device/email/google packages are deliberately absent.
+# Their config nodes do not exist when their interfaces are not installed.

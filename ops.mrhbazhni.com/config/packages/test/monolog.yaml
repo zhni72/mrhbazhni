@@ -1,0 +1,4 @@
+monolog:
+    handlers:
+        ops_security:
+            type: test

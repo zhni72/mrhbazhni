@@ -1,0 +1,15 @@
+{% extends 'security/layout.html.twig' %}
+{% block content %}
+    <h1>Connexion</h1>
+    {% if failed %}<p role="alert">{{ failure_message }}</p>{% endif %}
+    <form method="post" action="{{ path('ops_login') }}">
+        <label for="email">Email
+            <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+        </label>
+        <label for="password">Mot de passe
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+        <button type="submit">Se connecter</button>
+    </form>
+{% endblock %}

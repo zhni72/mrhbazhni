@@ -1,0 +1,31 @@
+# Imported only inside when@test; no production alias is changed.
+services:
+    App\Tours\Http\HttpToursAdapterFactory:
+        arguments:
+            $tokens: '@security.token_storage'
+            $environment: '%kernel.environment%'
+            $enabled: '%env(default::MRHBA_API_ENABLED)%'
+            $baseUri: '%env(default::MRHBA_API_BASE_URI)%'
+            $token: '%env(default::MRHBA_API_TOKEN)%'
+            $timeout: '%env(default::MRHBA_API_TIMEOUT)%'
+            $intentDirectory: '%env(default::MRHBA_API_INTENT_DIR)%'
+
+    App\Tours\Http\HttpTourCatalog:
+        factory: ['@App\Tours\Http\HttpToursAdapterFactory', catalog]
+    App\Tours\Http\HttpProvisioningGateway:
+        factory: ['@App\Tours\Http\HttpToursAdapterFactory', gateway]
+        public: true
+    App\Tours\Http\HttpClassicTourBackend:
+        factory: ['@App\Tours\Http\HttpToursAdapterFactory', classic]
+    App\Tours\Http\HttpOrganizedTripBackend:
+        factory: ['@App\Tours\Http\HttpToursAdapterFactory', organized]
+
+    App\Tours\TourCatalog:
+        alias: App\Tours\Http\HttpTourCatalog
+        public: true
+    App\Tours\ClassicTourProvisioningBackend:
+        alias: App\Tours\Http\HttpClassicTourBackend
+        public: true
+    App\Tours\OrganizedTripProvisioningBackend:
+        alias: App\Tours\Http\HttpOrganizedTripBackend
+        public: true

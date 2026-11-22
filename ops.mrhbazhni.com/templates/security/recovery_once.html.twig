@@ -1,0 +1,16 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Sauvegardez vos codes{% endblock %}
+{% block content %}
+<h1>Sauvegardez vos codes</h1>
+<p>Ils sont affichés une seule fois. Copiez-les ou imprimez cette page et conservez-les hors ligne, dans un endroit sûr.</p>
+<ol style="padding-left: 24px; font: 12px/2 monospace; overflow-wrap: anywhere;">
+{% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+</ol>
+<p>Si cette réponse est perdue, une nouvelle génération autorisée est nécessaire. Aucun réaffichage n'est possible.</p>
+{% if regenerated %}
+<p>Les anciens codes sont révoqués et votre session est fermée.</p>
+<a href="/login">Se reconnecter</a>
+{% else %}
+<a href="/mfa/recovery-codes">Retour au statut</a>
+{% endif %}
+{% endblock %}

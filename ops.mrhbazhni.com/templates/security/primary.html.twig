@@ -1,0 +1,10 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Authentification primaire{% endblock %}
+{% block content %}
+    <h1>Authentification primaire r&eacute;ussie</h1>
+    <p>L'authentification multifacteur est requise avant tout acc&egrave;s op&eacute;rationnel.</p>
+    <form method="post" action="{{ path('ops_logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+        <button type="submit">Se d&eacute;connecter</button>
+    </form>
+{% endblock %}

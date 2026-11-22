@@ -1,0 +1,30 @@
+#!/usr/bin/env php
+<?php
+
+use App\Kernel;
+use App\Security\Identity\OpsBootstrapArgvPreflight;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+if (PHP_SAPI === 'cli') {
+    require_once dirname(__DIR__).'/src/Security/Identity/OpsBootstrapArgvPreflight.php';
+    if (OpsBootstrapArgvPreflight::rejects($_SERVER['argv'] ?? [])) {
+        fwrite(STDERR, "Unsupported sensitive command-line input. Use the interactive bootstrap prompt.\n");
+        exit(2);
+    }
+}
+
+if (!is_dir(dirname(__DIR__).'/vendor')) {
+    throw new LogicException('Dependencies are missing. Try running "composer install".');
+}
+
+if (!is_file(dirname(__DIR__).'/vendor/autoload_runtime.php')) {
+    throw new LogicException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
+}
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+
+return function (array $context) {
+    $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+
+    return new Application($kernel);
+};

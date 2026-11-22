@@ -1,0 +1,17 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Nouvel authentificateur{% endblock %}
+{% block content %}
+    <h1>Configurer le nouvel authentificateur</h1>
+    <img src="{{ qr }}" alt="Code QR du nouvel authentificateur" width="256" height="256">
+    <p>Clé de configuration : <code>{{ secret }}</code></p>
+    <form method="post" action="{{ path('ops_replacement_confirm') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_replacement_confirm') }}">
+        <label for="replacement-code">Code à 6 chiffres du nouvel appareil</label>
+        <input id="replacement-code" name="_auth_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+        <button type="submit">Confirmer le nouvel authentificateur</button>
+    </form>
+    <form method="post" action="{{ path('ops_logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+        <button type="submit">Se déconnecter</button>
+    </form>
+{% endblock %}

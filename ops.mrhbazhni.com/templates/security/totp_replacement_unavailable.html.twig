@@ -1,0 +1,7 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Vérification indisponible{% endblock %}
+{% block content %}
+    <h1>Vérification indisponible</h1>
+    <p role="alert">Code incorrect ou vérification indisponible.</p>
+    <p><a href="{{ path('ops_replacement_view') }}">Revenir à la configuration</a></p>
+{% endblock %}

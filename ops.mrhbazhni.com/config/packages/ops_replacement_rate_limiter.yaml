@@ -1,0 +1,16 @@
+framework:
+    cache:
+        pools:
+            cache.ops_replacement_limiter:
+                adapter: cache.app
+    rate_limiter:
+        ops_replacement_identity:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
+            cache_pool: cache.ops_replacement_limiter
+        ops_replacement_ip:
+            policy: fixed_window
+            limit: 25
+            interval: '15 minutes'
+            cache_pool: cache.ops_replacement_limiter

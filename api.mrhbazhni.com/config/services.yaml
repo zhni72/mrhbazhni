@@ -1,0 +1,50 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    Mrhbazhni\ToursApi\Infrastructure\ConnectionFactory: ~
+    Doctrine\DBAL\Connection:
+        factory: ['@Mrhbazhni\ToursApi\Infrastructure\ConnectionFactory', create]
+        arguments: ['%env(API_DATABASE_URL)%']
+
+    Mrhbazhni\ToursApi\Domain\SystemClock: ~
+    Mrhbazhni\ToursApi\Domain\Clock: '@Mrhbazhni\ToursApi\Domain\SystemClock'
+    Mrhbazhni\ToursApi\Domain\TransitionPolicy: ~
+    Mrhbazhni\ToursApi\Infrastructure\OperationRepository: ~
+    Mrhbazhni\ToursApi\Infrastructure\WpTourFactsRepository: ~
+    Mrhbazhni\ToursApi\Http\WpTourFactsController:
+        tags: [controller.service_arguments]
+    Mrhbazhni\ToursApi\Infrastructure\DisabledTourRepository: ~
+    Mrhbazhni\ToursApi\Domain\AuthoritativeTourRepository: '@Mrhbazhni\ToursApi\Infrastructure\DisabledTourRepository'
+    Mrhbazhni\ToursApi\Infrastructure\DisabledClassicExecutor: ~
+    Mrhbazhni\ToursApi\Infrastructure\DisabledOrganizedExecutor: ~
+    Mrhbazhni\ToursApi\Domain\ClassicProvisioningExecutor: '@Mrhbazhni\ToursApi\Infrastructure\DisabledClassicExecutor'
+    Mrhbazhni\ToursApi\Domain\OrganizedProvisioningExecutor: '@Mrhbazhni\ToursApi\Infrastructure\DisabledOrganizedExecutor'
+    Mrhbazhni\ToursApi\Application\OperationService: ~
+    Mrhbazhni\ToursApi\Application\DisabledExecutionWorker: ~
+    Mrhbazhni\ToursApi\Domain\ProvisioningWorker: '@Mrhbazhni\ToursApi\Application\DisabledExecutionWorker'
+    Mrhbazhni\ToursApi\Security\ServiceAuthenticator:
+        arguments:
+            $configuration: '%env(API_SERVICE_CREDENTIALS)%'
+    Mrhbazhni\ToursApi\Http\ApiSubscriber: ~
+    Mrhbazhni\ToursApi\Http\ToursController:
+        tags: [controller.service_arguments]
+    Mrhbazhni\ToursApi\Console\DrainOperationsCommand: ~
+
+when@test:
+    services:
+        e2e.authoritative_source:
+            class: Mrhbazhni\ToursApi\Domain\AuthoritativeTourRepository
+            factory: ['Mrhbazhni\ToursApi\Tests\E2E\FixtureTourRepository', forMode]
+            arguments: ['%env(default::API_E2E_TOUR_SOURCE)%']
+        local.operational_source:
+            class: Mrhbazhni\ToursApi\Domain\AuthoritativeTourRepository
+            factory: ['Mrhbazhni\ToursApi\Infrastructure\LocalOperationalRuntimeFactory', source]
+            arguments: ['%env(default::API_LOCAL_OPERATIONAL_SOURCE)%', '%env(default::API_LEGACY_READONLY_URL)%', '@e2e.authoritative_source', '@Mrhbazhni\ToursApi\Infrastructure\WpTourFactsRepository']
+        Mrhbazhni\ToursApi\Domain\AuthoritativeTourRepository: '@local.operational_source'
+        local.operational_worker:
+            class: Mrhbazhni\ToursApi\Domain\ProvisioningWorker
+            factory: ['Mrhbazhni\ToursApi\Infrastructure\LocalOperationalRuntimeFactory', worker]
+            arguments: ['%env(default::API_LOCAL_OPERATIONAL_SOURCE)%', '@Doctrine\DBAL\Connection', '@Mrhbazhni\ToursApi\Infrastructure\OperationRepository', '@Mrhbazhni\ToursApi\Domain\AuthoritativeTourRepository', '@Mrhbazhni\ToursApi\Application\DisabledExecutionWorker']
+        Mrhbazhni\ToursApi\Domain\ProvisioningWorker: '@local.operational_worker'

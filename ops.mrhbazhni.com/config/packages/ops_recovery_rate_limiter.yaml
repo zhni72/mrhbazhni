@@ -1,0 +1,16 @@
+framework:
+    cache:
+        pools:
+            cache.ops_recovery_limiter:
+                adapter: cache.app
+    rate_limiter:
+        ops_recovery_identity:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
+            cache_pool: cache.ops_recovery_limiter
+        ops_recovery_ip:
+            policy: fixed_window
+            limit: 25
+            interval: '15 minutes'
+            cache_pool: cache.ops_recovery_limiter

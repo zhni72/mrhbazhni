@@ -1,0 +1,23 @@
+{% extends 'tours/layout.html.twig' %}
+{% block content %}
+    {% if not source_available %}
+        <p class="notice" role="status">La source de données opérationnelles n’est pas encore raccordée.</p>
+    {% endif %}
+    <section aria-label="Catalogue opérationnel">
+        <table>
+            <thead><tr><th>Tour</th><th>Type</th><th>Statut opérationnel</th><th>Provisioning</th><th>Action</th></tr></thead>
+            <tbody>
+            {% for row in rows %}
+                <tr data-tour-id="{{ row.tour.id }}">
+                    <td data-label="Tour"><span>{{ row.tour.operationalLabel }}<small class="reference">Référence {{ row.tour.id }}</small></span></td>
+                    <td data-label="Type">{{ row.tour.type.label }}</td>
+                    <td data-label="Statut opérationnel">{{ row.tour.operationalStatus ?? 'Non renseigné' }}</td>
+                    <td data-label="Provisioning">{{ row.provisioning_state.label }}</td>
+                    <td data-label="Action"><a href="{{ path('ops_tour_show', {tourId: row.tour.id}) }}">Voir</a></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if rows is empty %}<p class="empty">Aucun tour disponible.</p>{% endif %}
+    </section>
+{% endblock %}

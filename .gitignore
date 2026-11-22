@@ -1,0 +1,102 @@
+﻿# ============================================================
+# MRHBAZHNI — SECURITY BASELINE
+# Never commit credentials, secrets, backups or runtime data
+# ============================================================
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.secret
+*.secrets
+auth.json
+
+# SSH / private keys / certificates
+*.ppk
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+authorized_keys
+
+# Credentials / tokens
+credentials.json
+*credentials*.json
+service-account*.json
+*token*.json
+
+# Symfony private secrets
+**/config/secrets/*/*.decrypt.private.php
+
+# WordPress production configuration
+**/wp-config.php
+
+# Databases / dumps
+*.sql
+*.sql.gz
+*.dump
+*.dump.gz
+*.backup
+*.bak
+
+# Backups / releases
+backup/
+backups/
+backup-*/
+**/backups/
+releases/
+**/releases/
+
+# Logs
+*.log
+logs/
+**/logs/
+
+# Runtime / cache
+var/
+**/var/
+cache/
+**/cache/
+tmp/
+**/tmp/
+
+# Dependencies generated locally
+vendor/
+**/vendor/
+node_modules/
+**/node_modules/
+
+# WordPress runtime/generated content
+**/wp-content/uploads/
+**/wp-content/cache/
+**/wp-content/upgrade/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# PHPUnit / tooling
+.phpunit.result.cache
+coverage/
+
+# MRHBAZHNI — explicit sensitive local configuration
+**/.env.test
+wordpress/city-tours-booking/admin/config/database-config.php
+
+# Historical/editor backup files
+*.bak
+*.bak-*
+*.bak_*
+*.bak.*
+*.bak*
+*.orig
+*.old
+*~
+
+# Generated Symfony reference
+ops.mrhbazhni.com/config/reference.php

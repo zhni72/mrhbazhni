@@ -1,0 +1,22 @@
+doctrine:
+    dbal:
+        default_connection: default
+        # DBAL 4 uses savepoints for nested transactions without a configuration flag.
+        connections:
+            default:
+                logging: false
+                profiling: false
+                url: '%env(OPS_DATABASE_URL)%'
+                driver: pdo_mysql
+                charset: utf8mb4
+                options:
+                    !php/const Pdo\Mysql::ATTR_INIT_COMMAND: "SET time_zone = '+00:00'"
+            migrations:
+                logging: false
+                profiling: false
+                # Supply this credential only to the migration/deployment process.
+                url: '%env(OPS_MIGRATIONS_DATABASE_URL)%'
+                driver: pdo_mysql
+                charset: utf8mb4
+                options:
+                    !php/const Pdo\Mysql::ATTR_INIT_COMMAND: "SET time_zone = '+00:00'"

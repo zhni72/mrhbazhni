@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Security\Rbac;
+
+enum OpsPermission: string
+{
+    public const ATTRIBUTE_PREFIX = 'OPS_PERMISSION_';
+
+    case DASHBOARD_VIEW = 'DASHBOARD_VIEW';
+    case IDENTITIES_VIEW = 'IDENTITIES_VIEW';
+    case IDENTITIES_MANAGE = 'IDENTITIES_MANAGE';
+    case ROLE_ASSIGN = 'ROLE_ASSIGN';
+    case TOURS_VIEW = 'TOURS_VIEW';
+    case TOURS_MANAGE = 'TOURS_MANAGE';
+    case ORGANIZED_TRIPS_VIEW = 'ORGANIZED_TRIPS_VIEW';
+    case ORGANIZED_TRIPS_MANAGE = 'ORGANIZED_TRIPS_MANAGE';
+    case RESERVATIONS_VIEW = 'RESERVATIONS_VIEW';
+    case DEPARTURE_TEAM_VIEW = 'DEPARTURE_TEAM_VIEW';
+    case RESERVATIONS_MANAGE = 'RESERVATIONS_MANAGE';
+    case GUIDES_VIEW = 'GUIDES_VIEW';
+    case GUIDES_MANAGE = 'GUIDES_MANAGE';
+    case OPERATIONAL_STAFF_VIEW = 'OPERATIONAL_STAFF_VIEW';
+    case OPERATIONAL_STAFF_MANAGE = 'OPERATIONAL_STAFF_MANAGE';
+    case DEPARTURE_TEAM_MANAGE = 'DEPARTURE_TEAM_MANAGE';
+    case AUDIT_VIEW = 'AUDIT_VIEW';
+
+    public function attribute(): string
+    {
+        return self::ATTRIBUTE_PREFIX.$this->value;
+    }
+}

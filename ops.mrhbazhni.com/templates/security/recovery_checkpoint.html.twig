@@ -1,0 +1,23 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Récupération{% endblock %}
+{% block content %}
+    <h1>Récupération</h1>
+    {% if active %}
+        <p>Mode de récupération sécurisé actif.</p>
+        <form method="post" action="{{ path('ops_replacement_start') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_replacement_start') }}">
+            <label><input type="checkbox" name="_device_lost" value="1" required>
+                Je n&rsquo;ai plus accès à mon application d&rsquo;authentification.
+            </label>
+            <p>Cette action désactivera l&rsquo;ancien authentificateur et révoquera vos autres sessions.</p>
+            <button type="submit">Configurer un nouvel authentificateur</button>
+        </form>
+        <form method="post" action="{{ path('ops_logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+            <button type="submit">Se déconnecter</button>
+        </form>
+    {% else %}
+        <p role="alert">Code incorrect ou vérification indisponible.</p>
+        <p><a href="{{ path('ops_login') }}">Revenir à la connexion</a></p>
+    {% endif %}
+{% endblock %}

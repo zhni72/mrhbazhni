@@ -1,0 +1,8 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Gestion des codes indisponible{% endblock %}
+{% block content %}
+<h1>Gestion des codes indisponible</h1>
+<p>Aucun code ne peut être récupéré ici. Une authentification complète datant de moins de cinq minutes est requise.</p>
+<p>Si un lot existe déjà, une régénération explicite est nécessaire.</p>
+<a href="/login">Recommencer une authentification complète</a>
+{% endblock %}

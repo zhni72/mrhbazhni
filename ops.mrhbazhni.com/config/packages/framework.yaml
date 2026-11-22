@@ -1,0 +1,23 @@
+# see https://symfony.com/doc/current/reference/configuration/framework.html
+framework:
+    csrf_protection: true
+    secret: '%env(APP_SECRET)%'
+
+    # Note that the session will be started ONLY if you read or write from it.
+    session:
+        name: __Host-OPSSESSION
+        cookie_secure: true
+        cookie_httponly: true
+        cookie_samesite: strict
+        cookie_path: /
+        cookie_domain: null
+        cookie_lifetime: 0
+
+    #esi: true
+    #fragments: true
+
+when@test:
+    framework:
+        test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file

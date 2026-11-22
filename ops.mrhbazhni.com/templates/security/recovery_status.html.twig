@@ -1,0 +1,22 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Codes de secours{% endblock %}
+{% block content %}
+<h1>Codes de secours</h1>
+<p>Ces codes sont conservés sous forme de condensats. Ils ne peuvent pas être réaffichés.</p>
+{% if batch %}
+<p>Un lot actif existe. Codes restants : {{ batch.remaining }}.</p>
+<p>Régénérer révoque les anciens codes et ferme vos sessions. Une nouvelle connexion sera nécessaire.</p>
+<form method="post" action="/mfa/recovery-codes/regenerate">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_recovery_codes') }}">
+    <input type="hidden" name="_batch_id" value="{{ batch.batch_id }}">
+    <label><input type="checkbox" name="_confirm_regenerate" value="1" required> Je confirme le remplacement des anciens codes.</label>
+    <button type="submit">Régénérer les codes</button>
+</form>
+{% else %}
+<p>Aucun lot actif.</p>
+<form method="post" action="/mfa/recovery-codes/generate">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_recovery_codes') }}">
+    <button type="submit">Générer mes codes</button>
+</form>
+{% endif %}
+{% endblock %}

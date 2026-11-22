@@ -1,0 +1,5 @@
+# Test-only route proves the production catch-all denies primary-only users.
+ops_test_pre_mfa_denied:
+    path: /_qa/denied
+    controller: App\Controller\OpsAuthenticationController::primary
+    methods: [GET]

@@ -1,0 +1,28 @@
+{% extends 'security/layout.html.twig' %}
+{% block title %}Vérification{% endblock %}
+{% block content %}
+    <h1>Vérification</h1>
+    {% if failed %}<p role="alert">Code incorrect ou vérification indisponible.</p>{% endif %}
+    <form method="post" action="{{ path('ops_mfa_check') }}">
+        <label for="auth-code">Code de l’authentificateur
+            <input id="auth-code" name="_auth_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+        </label>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_main_totp') }}">
+        <button type="submit">Vérifier</button>
+    </form>
+    <details>
+        <summary>Utiliser un code de récupération</summary>
+        <form method="post" action="{{ path('ops_mfa_check') }}" id="saved-code-form">
+            <label for="saved-code">Code de récupération
+                <input id="saved-code" name="_auth_code" type="password" autocomplete="off" maxlength="35" required>
+            </label>
+            <input type="hidden" name="_ops_factor" value="saved-code">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('ops_main_totp') }}">
+            <button type="submit">Vérifier le code</button>
+        </form>
+    </details>
+    <form method="post" action="{{ path('ops_logout') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+        <button type="submit">Se déconnecter</button>
+    </form>
+{% endblock %}

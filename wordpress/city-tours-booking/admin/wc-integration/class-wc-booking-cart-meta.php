@@ -1,0 +1,240 @@
+<?php
+/**
+ * Manage booking cart data, custom cart price, and hidden order item meta.
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+class CityTours_WC_Booking_Cart_Meta {
+    private static $instance = null;
+
+    public static function get_instance() {
+        if (null === self::$instance) {
+            self::$instance = new self();
+        }
+
+        return self::$instance;
+    }
+
+    private function __construct() {
+        add_filter('woocommerce_add_cart_item_data', [$this, 'add_custom_price_to_cart'], 99, 2);
+        add_filter('woocommerce_add_to_cart_quantity', [$this, 'force_quantity_one'], 99, 2);
+        add_action('woocommerce_before_calculate_totals', [$this, 'apply_custom_price'], 99, 1);
+        add_filter('woocommerce_cart_item_price', [$this, 'display_custom_price'], 99, 3);
+        add_filter('woocommerce_cart_item_quantity', [$this, 'display_fixed_booking_quantity'], 20, 3);
+        add_filter('woocommerce_get_item_data', [$this, 'display_booking_item_data'], 20, 2);
+        add_action('woocommerce_checkout_create_order_line_item', [$this, 'save_custom_price_to_order'], 99, 4);
+        add_action('woocommerce_add_to_cart', [$this, 'replace_cart_on_new_booking'], 10, 6);
+    }
+
+    public function add_custom_price_to_cart($cart_item_data, $product_id) {
+        if (($cart_item_data['mrhba_booking_type'] ?? '') === 'organized_trip') {
+            return $cart_item_data;
+        }
+
+        if (isset($_REQUEST['custom_price']) && is_numeric($_REQUEST['custom_price'])) {
+            $cart_item_data['mrhba_custom_price'] = floatval($_REQUEST['custom_price']);
+            $cart_item_data['mrhba_reservation_id'] = sanitize_text_field($_REQUEST['reservation_id'] ?? '');
+            $cart_item_data['mrhba_token'] = sanitize_text_field($_REQUEST['token'] ?? '');
+            $cart_item_data['unique_key'] = md5($product_id . ($_REQUEST['reservation_id'] ?? ''));
+        }
+
+        return $cart_item_data;
+    }
+
+    public function force_quantity_one($quantity, $product_id) {
+        if (isset($_REQUEST['custom_price'])) {
+            return 1;
+        }
+
+        return $quantity;
+    }
+
+    public function apply_custom_price($cart) {
+        if (is_admin() && !defined('DOING_AJAX')) {
+            return;
+        }
+
+        foreach ($cart->get_cart() as $cart_item_key => $cart_item) {
+            if (($cart_item['mrhba_booking_type'] ?? '') === 'organized_trip') {
+                continue;
+            }
+
+            if (isset($cart_item['mrhba_custom_price'])) {
+                $custom_price = floatval($cart_item['mrhba_custom_price']);
+                $cart_item['data']->set_price($custom_price);
+            }
+
+            if (!empty($cart_item['mrhba_reservation_id']) && isset($cart_item['quantity']) && 1 !== (int) $cart_item['quantity']) {
+                $cart->set_quantity($cart_item_key, 1, false);
+            }
+        }
+    }
+
+    public function display_custom_price($price, $cart_item, $cart_item_key) {
+        if (($cart_item['mrhba_booking_type'] ?? '') === 'organized_trip') {
+            return $price;
+        }
+
+        if (isset($cart_item['mrhba_custom_price'])) {
+            return wc_price($cart_item['mrhba_custom_price']);
+        }
+
+        return $price;
+    }
+
+    public function display_fixed_booking_quantity($product_quantity, $cart_item_key, $cart_item) {
+        if (empty($cart_item['mrhba_reservation_id'])) {
+            return $product_quantity;
+        }
+
+        return '<span class="mrhba-cart-fixed-booking-quantity" aria-label="' . esc_attr__('Fixed booking quantity', 'city-tours-booking') . '">' . esc_html__('1 fixed booking', 'city-tours-booking') . '</span>';
+    }
+
+    public function display_booking_item_data($item_data, $cart_item) {
+        if (($cart_item['mrhba_booking_type'] ?? '') === 'organized_trip') {
+            return $item_data;
+        }
+
+        $reservation_id = intval($cart_item['mrhba_reservation_id'] ?? 0);
+        if ($reservation_id <= 0) {
+            return $item_data;
+        }
+
+        $booking = $this->get_booking_details($reservation_id);
+        if (!$booking) {
+            error_log("[CTB CART META] Booking details not found for reservation #{$reservation_id}");
+            return $item_data;
+        }
+
+        $tour_date = $this->format_tour_date($booking['reservation_date'] ?? '');
+        if ($tour_date) {
+            $item_data[] = [
+                'key' => __('Tour date', 'city-tours-booking'),
+                'value' => $tour_date,
+            ];
+        }
+
+        $time_slot = $this->format_time_slot($booking['start_time'] ?? '', $booking['end_time'] ?? '');
+        if ($time_slot) {
+            $item_data[] = [
+                'key' => __('Time slot', 'city-tours-booking'),
+                'value' => $time_slot,
+            ];
+        }
+
+        $item_data[] = [
+            'key' => __('Adults', 'city-tours-booking'),
+            'value' => intval($booking['adults'] ?? 0),
+        ];
+
+        $item_data[] = [
+            'key' => __('Children', 'city-tours-booking'),
+            'value' => intval($booking['children'] ?? 0),
+        ];
+
+        return $item_data;
+    }
+
+    public function save_custom_price_to_order($item, $cart_item_key, $values, $order) {
+        if (($values['mrhba_booking_type'] ?? '') === 'organized_trip') {
+            return;
+        }
+
+        if (isset($values['mrhba_custom_price'])) {
+            $item->add_meta_data('_mrhba_custom_price', $values['mrhba_custom_price']);
+            $item->add_meta_data('_mrhba_reservation_id', $values['mrhba_reservation_id'] ?? '');
+            $item->add_meta_data('_mrhba_token', $values['mrhba_token'] ?? '');
+        }
+    }
+
+    public function replace_cart_on_new_booking($cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data) {
+        if (($cart_item_data['mrhba_booking_type'] ?? '') === 'organized_trip') {
+            return;
+        }
+
+        if (isset($cart_item_data['mrhba_reservation_id'])) {
+            foreach (WC()->cart->get_cart() as $key => $item) {
+                if ($key !== $cart_item_key) {
+                    WC()->cart->remove_cart_item($key);
+                }
+            }
+        }
+    }
+
+    private function get_booking_details($reservation_id) {
+        if (!$this->load_external_db()) {
+            return null;
+        }
+
+        return CityToursExternalDB::get_row("
+            SELECT r.reservation_id, r.reservation_date, r.adults, r.children,
+                   ts.start_time, ts.end_time
+            FROM reservations r
+            LEFT JOIN time_slots ts ON r.slot_id = ts.slot_id
+            WHERE r.reservation_id = " . intval($reservation_id)
+        );
+    }
+
+    private function format_tour_date($date) {
+        if (empty($date)) {
+            return '';
+        }
+
+        $timestamp = strtotime($date);
+        if (!$timestamp) {
+            return $date;
+        }
+
+        return date_i18n('d/m/Y', $timestamp);
+    }
+
+    private function format_time_slot($start_time, $end_time) {
+        $start_time = $this->format_time($start_time);
+        $end_time = $this->format_time($end_time);
+
+        if ($start_time && $end_time) {
+            return $start_time . ' - ' . $end_time;
+        }
+
+        return $start_time ?: $end_time;
+    }
+
+    private function format_time($time) {
+        if (empty($time)) {
+            return '';
+        }
+
+        $timestamp = strtotime($time);
+        if (!$timestamp) {
+            return $time;
+        }
+
+        return date_i18n('H:i', $timestamp);
+    }
+
+    private function load_external_db() {
+        if (class_exists('CityToursExternalDB')) {
+            return true;
+        }
+
+        $db_path = defined('CTB_PLUGIN_PATH')
+            ? CTB_PLUGIN_PATH . 'admin/includes/class-external-db.php'
+            : dirname(__DIR__) . '/includes/class-external-db.php';
+
+        if (file_exists($db_path)) {
+            require_once $db_path;
+        }
+
+        if (!class_exists('CityToursExternalDB')) {
+            error_log('[CTB CART META] CityToursExternalDB class unavailable');
+            return false;
+        }
+
+        return true;
+    }
+}
+
+CityTours_WC_Booking_Cart_Meta::get_instance();
