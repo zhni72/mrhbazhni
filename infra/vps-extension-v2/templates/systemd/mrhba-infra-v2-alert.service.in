@@ -1,0 +1,13 @@
+[Unit]
+Description=MRHBA extension failure to existing alert adapter
+ConditionPathExists=/etc/mrhba/infra-extension-v2/config.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/mrhba/infra-extension-v2/lib/extension.py alert --config /etc/mrhba/infra-extension-v2/config.json --apply --authorize alert
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+TimeoutStartSec=60

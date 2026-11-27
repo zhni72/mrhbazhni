@@ -1,0 +1,27 @@
+[Unit]
+Description=MRHBA WordPress isolated FPM (manual activation only)
+OnFailure=mrhba-infra-v2-alert.service
+After=network.target
+ConditionPathExists=/etc/mrhba/infra-extension-v2/active/wordpress-fpm.conf
+
+[Service]
+Type=simple
+ExecStartPre=/sbin/restorecon -R /run/mrhba-wp-fpm
+ExecStart=@@WP_FPM_BINARY@@ --nodaemonize --fpm-config /etc/mrhba/infra-extension-v2/active/wordpress-fpm.conf
+ExecReload=/bin/kill -USR2 $MAINPID
+RuntimeDirectory=mrhba-wp-fpm
+RuntimeDirectoryMode=0755
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/mrhba-wp-fpm /srv/mrhba/shared/wordpress
+NoNewPrivileges=true
+MemoryHigh=900M
+MemoryMax=1100M
+TasksMax=64
+UMask=0027
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

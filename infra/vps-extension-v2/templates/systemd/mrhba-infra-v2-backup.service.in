@@ -1,0 +1,20 @@
+[Unit]
+Description=MRHBA infrastructure extension backup (manual enablement)
+OnFailure=mrhba-infra-v2-alert.service
+ConditionPathExists=/etc/mrhba/infra-extension-v2/config.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/mrhba/infra-extension-v2/lib/extension.py backup --config /etc/mrhba/infra-extension-v2/config.json --apply --authorize backup
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryHigh=384M
+MemoryMax=640M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/mrhba/shared/infra-extension-v2
+TimeoutStartSec=3h

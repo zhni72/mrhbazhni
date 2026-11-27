@@ -1,0 +1,2 @@
+# HTTP context only. Excludes query strings, cookies, Authorization and bodies.
+log_format mrhba_wp_safe '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';

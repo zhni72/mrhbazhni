@@ -1,0 +1,19 @@
+# FUTURE CUTOVER ONLY. No DNS/cert issuance/reload is performed by this bundle.
+server {
+    listen 443 ssl;
+    server_name mrhbazhni.com www.mrhbazhni.com;
+    ssl_certificate @@CERT_DIRECTORY@@/fullchain.pem;
+    ssl_certificate_key @@CERT_DIRECTORY@@/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root /srv/mrhba/apps/wordpress/current;
+    index index.php;
+    access_log /srv/mrhba/shared/logs/wordpress/access.log mrhba_wp_safe;
+    error_log /srv/mrhba/shared/logs/wordpress/error.log warn;
+    include /etc/mrhba/infra-extension-v2/active/wordpress-locations.conf;
+}
+server {
+    listen 80;
+    server_name mrhbazhni.com www.mrhbazhni.com;
+    location ^~ /.well-known/acme-challenge/ { root /srv/mrhba/shared/acme; }
+    location / { return 308 https://mrhbazhni.com$request_uri; }
+}

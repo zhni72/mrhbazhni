@@ -1,0 +1,9 @@
+config.json
+evidence/
+rendered/
+__pycache__/
+*.pyc
+*.cnf
+*.env
+*.password
+*.sql*

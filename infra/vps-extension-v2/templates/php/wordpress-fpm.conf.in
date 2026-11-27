@@ -1,0 +1,5 @@
+[global]
+pid = /run/mrhba-wp-fpm/master.pid
+error_log = /srv/mrhba/shared/wordpress/logs/fpm-master.log
+daemonize = no
+include = /etc/mrhba/infra-extension-v2/active/wordpress-pool.conf

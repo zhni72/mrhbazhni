@@ -1,0 +1,12 @@
+# Do not enable before reconciling the EXISTING Restic schedule/repository lock.
+[Unit]
+Description=MRHBA extension backup schedule candidate
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=mrhba-infra-v2-backup.service
+
+[Install]
+WantedBy=timers.target

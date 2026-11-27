@@ -1,0 +1,17 @@
+# No replacement of an existing API vhost/pool. Candidate for an absent vhost.
+server {
+    listen 127.0.0.1:8083;
+    server_name api.mrhbazhni.com;
+    root /srv/mrhba/apps/api/current/public;
+    client_max_body_size 64k;
+    location / { try_files $uri /index.php$is_args$args; }
+    location = /index.php {
+        include /etc/nginx/fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_pass unix:@@API_SOCKET@@;
+    }
+    location ~ \.php$ { return 404; }
+    location ~ /\. { return 404; }
+}

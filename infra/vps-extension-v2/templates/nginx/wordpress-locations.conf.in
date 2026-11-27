@@ -1,0 +1,19 @@
+# Include only inside the WP server. No FastCGI cache on Woo/cart/API paths.
+client_max_body_size 64m;
+location = /wp-config.php { return 404; }
+location = /xmlrpc.php { return 403; }
+location = /city-tours-booking { return 403; }
+location ^~ /city-tours-booking/ { return 403; }
+location ~ /\. { return 404; }
+location ~* \.(?:sql|dump|bak|old|orig|log|ini|env|zip|tar|gz)$ { return 404; }
+location ~* ^/wp-content/(?:uploads|cache)/.*\.(?:php[0-9]?|phtml|phar)(?:/|$) { return 403; }
+location / { try_files $uri $uri/ /index.php?$args; }
+location ~ \.php$ {
+    try_files $uri =404;
+    include /etc/nginx/fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+    fastcgi_param DOCUMENT_ROOT $realpath_root;
+    fastcgi_param HTTP_PROXY "";
+    fastcgi_pass unix:/run/mrhba-wp-fpm/wordpress.sock;
+    fastcgi_read_timeout 120s;
+}

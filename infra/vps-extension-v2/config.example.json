@@ -1,0 +1,14 @@
+{
+  "expected_host": "vps.mrhbazhni.com",
+  "wp_fpm_binary": "/REPLACE_WITH_VERIFIED_PHP_FPM_BINARY",
+  "wp_php_version": "8.3",
+  "api_fpm_socket": "/run/REPLACE_WITH_VERIFIED_API_SOCKET.sock",
+  "certificate_directory": "/etc/letsencrypt/live/mrhbazhni.com",
+  "database_admin_option_file": "/etc/mrhba/secrets/infra-db-admin.cnf",
+  "backup_option_file": "/etc/mrhba/secrets/infra-db-backup.cnf",
+  "existing_databases": ["REPLACE_OPS_DATABASE", "REPLACE_API_DATABASE"],
+  "restic_environment_file": "/etc/mrhba/secrets/infra-restic.env",
+  "alert_command": ["/REPLACE_WITH_EXISTING_ALERT_HELPER"],
+  "min_free_disk_gib": 20,
+  "min_available_memory_mib": 1200
+}
