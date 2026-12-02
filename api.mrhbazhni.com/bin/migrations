@@ -1,0 +1,56 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Doctrine\Migrations\Configuration\Connection\ExistingConnection;
+use Doctrine\Migrations\Configuration\Migration\ConfigurationArray;
+use Doctrine\Migrations\DependencyFactory;
+use Doctrine\Migrations\Tools\Console\Command;
+use Mrhbazhni\ToursApi\Infrastructure\ConnectionFactory;
+use Symfony\Component\Console\Application;
+use Symfony\Component\Dotenv\Dotenv;
+
+$root = dirname(__DIR__);
+
+require $root . '/vendor/autoload.php';
+
+if (is_file($root . '/.env')) {
+    (new Dotenv())->bootEnv($root . '/.env');
+}
+
+$url = $_SERVER['API_DATABASE_URL']
+    ?? $_ENV['API_DATABASE_URL']
+    ?? getenv('API_DATABASE_URL');
+
+if (!is_string($url) || $url === '') {
+    fwrite(STDERR, "STOP: API_DATABASE_URL absent\n");
+    exit(1);
+}
+
+$connection = (new ConnectionFactory())->create($url);
+
+$config = new ConfigurationArray([
+    'migrations_paths' => [
+        'Mrhbazhni\ToursApi\Migrations' => $root . '/migrations',
+    ],
+    'table_storage' => [
+        'table_name' => 'doctrine_migration_versions',
+    ],
+    'all_or_nothing' => false,
+    'transactional' => false,
+    'check_database_platform' => true,
+]);
+
+$factory = DependencyFactory::fromConnection(
+    $config,
+    new ExistingConnection($connection)
+);
+
+$app = new Application('MRHBAZHNI API Migrations');
+
+$app->add(new Command\StatusCommand($factory));
+$app->add(new Command\ListCommand($factory));
+$app->add(new Command\MigrateCommand($factory));
+
+exit($app->run());
