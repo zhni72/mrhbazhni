@@ -17,6 +17,7 @@ class CityToursBooking {
         this.container = container;
         this.tourId = container.dataset.tourId;
         this.apiBase = window.ctb_ajax?.api_base || '/wp-json/city-tours/v1/';
+        this.bookingInitUrl = window.ctb_ajax?.booking_init_url || this.apiBase + 'init-booking';
         
         this.init();
     }
@@ -260,12 +261,13 @@ class CityToursBooking {
     }
 
     async processBooking(date, adults, children, slotId, totalPrice) {
+        let userErrorMessage = 'Erreur création réservation';
         try {
             this.setLoadingState(true);
             
             ctbDebug('📡 Étape 1 : Création réservation temporaire...');
             
-            const response = await fetch(this.apiBase + 'init-booking.php', {
+            const response = await fetch(this.bookingInitUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -279,11 +281,38 @@ class CityToursBooking {
                 })
             });
             
-            const result = await response.json();
+            const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+            if (contentType !== 'application/json' && !/^application\/[a-z0-9!#$&^_.+-]+\+json$/.test(contentType)) {
+                throw new Error('Invalid booking response');
+            }
+
+            let result;
+            try {
+                result = await response.json();
+            } catch (parseError) {
+                throw new Error('Invalid booking response');
+            }
             ctbDebug('✅ Réponse API:', result);
             
-            if (!result.success || !result.data.reservation_id) {
-                throw new Error(result.error || 'Erreur création réservation');
+            if (!response.ok || !result || result.success !== true || !result.data || !result.data.reservation_id) {
+                // Only known public callback messages may reach the customer.
+                const message = result && result.success === false && typeof result.error === 'string' ? result.error : '';
+                const publicMessages = [
+                    'Missing required booking data',
+                    'Bookings require at least one adult.',
+                    'Invalid child participant count.',
+                    'Invalid date format',
+                    'No WooCommerce product is mapped to this tour',
+                    'Please choose an available time slot for this tour date',
+                    'Invalid calculated price',
+                    'Reservation could not be created',
+                    'Server error while creating reservation'
+                ];
+                const capacityMessage = /^(?:This tour requires a minimum of \d+ participants\.|This tour accepts a maximum of \d+ participants\.|Only \d+ place\(s\) available)$/.test(message);
+                if (message.length <= 160 && (publicMessages.includes(message) || capacityMessage)) {
+                    userErrorMessage = message;
+                }
+                throw new Error('Booking initialization failed');
             }
             
             ctbDebug('🎉 Réservation temporaire créée ID:', result.data.reservation_id);
@@ -295,7 +324,8 @@ class CityToursBooking {
                 productId = result.data.wc_product_id;
                 ctbDebug('✅ Product ID depuis API:', productId);
             } else {
-                throw new Error('Aucun produit WooCommerce associé à ce tour. Veuillez contacter l\'administrateur.');
+                userErrorMessage = 'Aucun produit WooCommerce associé à ce tour. Veuillez contacter l\'administrateur.';
+                throw new Error('Missing booking product');
             }
             
             ctbDebug('🛒 Préparation de l\'ajout au panier avec product_id:', productId, 'prix:', totalPrice);
@@ -343,8 +373,8 @@ class CityToursBooking {
             window.location.href = '/checkout/';
             
         } catch (error) {
-            console.error('❌ Erreur dans processBooking:', error);
-            this.showMessage('❌ ' + error.message, 'error');
+            console.error('❌ Erreur dans processBooking');
+            this.showMessage('❌ ' + userErrorMessage, 'error');
             this.setLoadingState(false);
         }
     }

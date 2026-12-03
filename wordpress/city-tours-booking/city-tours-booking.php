@@ -510,11 +510,14 @@ class CityToursBooking {
             'permission_callback' => '__return_true'
         ));
 
-        register_rest_route('city-tours/v1', '/init-booking.php', array(
+        $booking_init_route = array(
             'methods' => 'POST',
             'callback' => array($this, 'handle_booking_init_api'),
             'permission_callback' => '__return_true'
-        ));
+        );
+        register_rest_route('city-tours/v1', '/init-booking', $booking_init_route);
+        // Keep the original route for clients using cached widget assets.
+        register_rest_route('city-tours/v1', '/init-booking.php', $booking_init_route);
         
         // ⭐ NOUVEAU : Endpoint disponibilité
         register_rest_route('city-tours/v1', '/availability', array(
@@ -1321,7 +1324,8 @@ class CityToursBooking {
         wp_localize_script('ctb-booking-widget', 'ctb_ajax', array(
             'ajax_url' => admin_url('admin-ajax.php'),
             'checkout_url' => function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : '',
-            'api_base' => rest_url('city-tours/v1/')
+            'api_base' => rest_url('city-tours/v1/'),
+            'booking_init_url' => rest_url('city-tours/v1/init-booking')
         ));
     }
     
