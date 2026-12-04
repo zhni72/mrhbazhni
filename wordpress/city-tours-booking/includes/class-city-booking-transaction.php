@@ -171,6 +171,23 @@ final class CityToursCityBookingTransaction {
                 || get_woocommerce_currency() !== 'EUR' || (int) $tour['wc_product_id'] !== (int) $product_id
                 || !$hold || !hash_equals((string) $hold['session_id'], $session_id)
                 || $r['reservation_date'] < current_time('Y-m-d') || (float) $r['total_price'] <= 0) {
+
+                $reason = match (true) {
+                    !$r => 'RESERVATION_NOT_FOUND',
+                    !empty($r['departure_id']) => 'ORGANIZED_BOOKING',
+                    $r['status'] !== 'pending' => 'RESERVATION_STATUS',
+                    $r['currency'] !== 'EUR' => 'RESERVATION_CURRENCY',
+                    get_woocommerce_currency() !== 'EUR' => 'WC_CURRENCY',
+                    (int) $tour['wc_product_id'] !== (int) $product_id => 'PRODUCT_MISMATCH',
+                    !$hold => 'HOLD_NOT_FOUND',
+                    !hash_equals((string) $hold['session_id'], $session_id) => 'SESSION_MISMATCH',
+                    $r['reservation_date'] < current_time('Y-m-d') => 'DATE_INVALID',
+                    (float) $r['total_price'] <= 0 => 'PRICE_INVALID',
+                    default => 'UNCLASSIFIED',
+                };
+
+                error_log('[CTB FINAL02] validation=' . $reason);
+
                 throw new RuntimeException('Invalid booking');
             }
             if (empty($r['woocommerce_order_id'])) {

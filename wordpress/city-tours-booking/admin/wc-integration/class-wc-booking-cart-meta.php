@@ -105,6 +105,7 @@ class CityTours_WC_Booking_Cart_Meta {
     }
 
     public function add_booking_to_cart() {
+        $ctb_stage = 'request_validation';
         try {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
                 throw new RuntimeException('Invalid booking request');
@@ -112,7 +113,9 @@ class CityTours_WC_Booking_Cart_Meta {
             $id = (int) ($_POST['reservation_id'] ?? 0);
             $token = $_POST['token'] ?? '';
             $product_id = (int) ($_POST['product_id'] ?? 0);
+            $ctb_stage = 'reservation_validation';
             $r = $this->validated_booking(['mrhba_reservation_id' => $id, 'mrhba_token' => $token, 'product_id' => $product_id]);
+            $ctb_stage = 'cart_session';
             foreach (WC()->cart->get_cart() as $key => $item) {
                 if (($item['mrhba_booking_type'] ?? '') !== 'organized_trip' && (int) ($item['mrhba_reservation_id'] ?? 0) === $id
                     && hash_equals((string) ($item['mrhba_token'] ?? ''), $token)) {
@@ -121,14 +124,37 @@ class CityTours_WC_Booking_Cart_Meta {
                     return;
                 }
             }
+            $ctb_stage = 'woocommerce_add_to_cart';
             $key = WC()->cart->add_to_cart($product_id, 1, 0, [], [
                 'mrhba_reservation_id' => $id, 'mrhba_token' => $token, 'mrhba_custom_price' => (float) $r['total_price'],
             ]);
             if (!$key) {
+                $ctb_stage = 'woocommerce_cart_rejected';
                 throw new RuntimeException('Cart unavailable');
             }
+            $ctb_stage = 'checkout_response';
             wp_send_json_success(['checkout_url' => wc_get_checkout_url()]);
         } catch (Throwable $e) {
+            $known_errors = [
+                'Invalid booking' => 'INVALID_BOOKING',
+                'Booking session unavailable' => 'SESSION_UNAVAILABLE',
+                'Booking token conflict' => 'TOKEN_CONFLICT',
+                'Insufficient availability' => 'CAPACITY_REJECTED',
+                'Tour unavailable' => 'TOUR_UNAVAILABLE',
+                'Booking query failed' => 'QUERY_FAILED',
+                'Cart unavailable' => 'CART_UNAVAILABLE',
+                'Invalid booking request' => 'INVALID_REQUEST',
+            ];
+
+            $reason = $known_errors[$e->getMessage()] ?? 'UNCLASSIFIED';
+
+            error_log(sprintf(
+                '[CTB FINAL02] stage=%s reason=%s exception=%s',
+                $ctb_stage,
+                $reason,
+                get_class($e)
+            ));
+
             wp_send_json_error(['message' => 'Unable to add this booking. Please review your tour selection.'], 409);
         }
     }
