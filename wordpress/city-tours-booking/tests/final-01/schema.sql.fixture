@@ -1,0 +1,26 @@
+-- Synthetic fixture: confirmed constraints, not a production schema export/migration.
+CREATE TABLE tours (tour_id INT PRIMARY KEY, name VARCHAR(150), wc_product_id BIGINT NOT NULL,
+ status VARCHAR(16) NOT NULL, min_capacity INT NOT NULL, max_capacity INT NOT NULL,
+ base_price_adult DECIMAL(10,2) NOT NULL, base_price_child DECIMAL(10,2) NOT NULL) ENGINE=InnoDB;
+CREATE TABLE time_slots (slot_id INT PRIMARY KEY, tour_id INT NOT NULL, start_time TIME, end_time TIME,
+ week_days VARCHAR(100), status VARCHAR(16), FOREIGN KEY(tour_id) REFERENCES tours(tour_id)) ENGINE=InnoDB;
+CREATE TABLE tour_departures (departure_id INT PRIMARY KEY, tour_id INT NOT NULL) ENGINE=InnoDB;
+CREATE TABLE reservations (reservation_id INT AUTO_INCREMENT PRIMARY KEY, tour_id INT NOT NULL, slot_id INT NOT NULL,
+ reservation_date DATE NOT NULL, customer_name VARCHAR(255), customer_email VARCHAR(255), customer_phone VARCHAR(100),
+ adults INT NOT NULL, children INT NOT NULL, total_participants INT NOT NULL,
+ base_price_adult DECIMAL(10,2) NOT NULL, base_price_child DECIMAL(10,2) NOT NULL, total_price DECIMAL(10,2) NOT NULL,
+ currency VARCHAR(3) DEFAULT 'MAD', status ENUM('pending','confirmed','cancelled','completed') NOT NULL,
+ reservation_token VARCHAR(64) NULL UNIQUE, woocommerce_order_id BIGINT NULL, departure_id INT NULL,
+ pickup_id INT NULL, pickup_label VARCHAR(255), pickup_time TIME,
+ created_at DATETIME, updated_at DATETIME, KEY(woocommerce_order_id),
+ FOREIGN KEY(tour_id) REFERENCES tours(tour_id), FOREIGN KEY(slot_id) REFERENCES time_slots(slot_id)) ENGINE=InnoDB;
+CREATE TABLE booking_locks (lock_id INT AUTO_INCREMENT PRIMARY KEY, tour_id INT NOT NULL, lock_date DATETIME,
+ participants_count INT NOT NULL, lock_token VARCHAR(64) UNIQUE, session_id VARCHAR(64),
+ expires_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ status ENUM('active','released','expired') DEFAULT 'active') ENGINE=InnoDB;
+CREATE TABLE tour_seasonal_pricing (tour_id INT, adult_price DECIMAL(10,2), child_price DECIMAL(10,2),
+ season_name VARCHAR(100), start_date DATE, end_date DATE, status VARCHAR(16)) ENGINE=InnoDB;
+CREATE TABLE pricing_rules (tour_id INT, rule_type VARCHAR(32), min_people INT, max_people INT, adjustment_value DECIMAL(10,2)) ENGINE=InnoDB;
+-- Empty email read-model dependencies, taken from the existing sender SELECT.
+CREATE TABLE guides (guide_id INT PRIMARY KEY, first_name VARCHAR(100),last_name VARCHAR(100),email VARCHAR(255),phone VARCHAR(100)) ENGINE=InnoDB;
+CREATE TABLE guide_assignments (assignment_id INT PRIMARY KEY, reservation_id INT,guide_id INT,status VARCHAR(32)) ENGINE=InnoDB;

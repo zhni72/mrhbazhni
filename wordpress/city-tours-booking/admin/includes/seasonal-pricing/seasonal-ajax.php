@@ -27,8 +27,8 @@ function ctb_handle_seasonal_pricing() {
     
     if ($pricing) {
         wp_send_json_success([
-            'adult_price' => number_format(floatval($pricing->adult_price), 2),
-            'child_price' => number_format(floatval($pricing->child_price), 2),
+            'adult_price' => number_format(floatval($pricing->adult_price), 2, '.', ''),
+            'child_price' => number_format(floatval($pricing->child_price), 2, '.', ''),
             'season_name' => sanitize_text_field($pricing->season_name)
         ]);
     } else {

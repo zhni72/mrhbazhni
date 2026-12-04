@@ -27,6 +27,11 @@ class CityTours_WC_Booking_Cart_Meta {
         add_filter('woocommerce_get_item_data', [$this, 'display_booking_item_data'], 20, 2);
         add_action('woocommerce_checkout_create_order_line_item', [$this, 'save_custom_price_to_order'], 99, 4);
         add_action('woocommerce_add_to_cart', [$this, 'replace_cart_on_new_booking'], 10, 6);
+        add_action('wc_ajax_ctb_booking_cart', [$this, 'add_booking_to_cart']);
+        add_action('woocommerce_check_cart_items', [$this, 'validate_checkout_cart']);
+        add_action('woocommerce_store_api_cart_errors', [$this, 'validate_store_cart'], 10, 2);
+        add_action('woocommerce_remove_cart_item', [$this, 'release_cart_item'], 10, 2);
+        add_action('woocommerce_before_cart_emptied', [$this, 'release_cart'], 10, 1);
     }
 
     public function add_custom_price_to_cart($cart_item_data, $product_id) {
@@ -34,11 +39,20 @@ class CityTours_WC_Booking_Cart_Meta {
             return $cart_item_data;
         }
 
-        if (isset($_REQUEST['custom_price']) && is_numeric($_REQUEST['custom_price'])) {
-            $cart_item_data['mrhba_custom_price'] = floatval($_REQUEST['custom_price']);
-            $cart_item_data['mrhba_reservation_id'] = sanitize_text_field($_REQUEST['reservation_id'] ?? '');
-            $cart_item_data['mrhba_token'] = sanitize_text_field($_REQUEST['token'] ?? '');
-            $cart_item_data['unique_key'] = md5($product_id . ($_REQUEST['reservation_id'] ?? ''));
+        $id = $cart_item_data['mrhba_reservation_id'] ?? ($_POST['reservation_id'] ?? 0);
+        $token = $cart_item_data['mrhba_token'] ?? ($_POST['token'] ?? '');
+        $service = new CityToursCityBookingTransaction();
+        if ($id || isset($_REQUEST['custom_price']) || $service->requires_booking($product_id)) {
+            foreach (WC()->cart->get_cart() as $existing) {
+                if (($existing['mrhba_booking_type'] ?? '') === 'organized_trip') {
+                    throw new RuntimeException('Please review your existing booking first.');
+                }
+            }
+            $r = $service->validate_cart((int) $id, $token, (int) $product_id, CityToursCityBookingTransaction::session_id());
+            $cart_item_data['mrhba_custom_price'] = (float) $r['total_price'];
+            $cart_item_data['mrhba_reservation_id'] = (int) $r['reservation_id'];
+            $cart_item_data['mrhba_token'] = $r['reservation_token'];
+            $cart_item_data['unique_key'] = hash('sha256', $product_id . '|' . $r['reservation_token']);
         }
 
         return $cart_item_data;
@@ -63,12 +77,105 @@ class CityTours_WC_Booking_Cart_Meta {
             }
 
             if (isset($cart_item['mrhba_custom_price'])) {
-                $custom_price = floatval($cart_item['mrhba_custom_price']);
+                try {
+                    $r = $this->validated_booking($cart_item);
+                } catch (Throwable $e) {
+                    // An expired/conflicting booking must not leave a payable fallback
+                    // price or turn a normal cart refresh into an uncaught exception.
+                    $cart->remove_cart_item($cart_item_key);
+                    wc_add_notice(__('This tour booking is no longer available. Please review your selection.', 'city-tours-booking'), 'error');
+                    continue;
+                }
+                $custom_price = (float) $r['total_price'];
+                $cart->cart_contents[$cart_item_key]['mrhba_custom_price'] = $custom_price;
                 $cart_item['data']->set_price($custom_price);
             }
 
             if (!empty($cart_item['mrhba_reservation_id']) && isset($cart_item['quantity']) && 1 !== (int) $cart_item['quantity']) {
                 $cart->set_quantity($cart_item_key, 1, false);
+            }
+        }
+    }
+
+    private function validated_booking($item) {
+        return (new CityToursCityBookingTransaction())->validate_cart(
+            (int) ($item['mrhba_reservation_id'] ?? 0), $item['mrhba_token'] ?? '',
+            (int) ($item['product_id'] ?? 0), CityToursCityBookingTransaction::session_id()
+        );
+    }
+
+    public function add_booking_to_cart() {
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                throw new RuntimeException('Invalid booking request');
+            }
+            $id = (int) ($_POST['reservation_id'] ?? 0);
+            $token = $_POST['token'] ?? '';
+            $product_id = (int) ($_POST['product_id'] ?? 0);
+            $r = $this->validated_booking(['mrhba_reservation_id' => $id, 'mrhba_token' => $token, 'product_id' => $product_id]);
+            foreach (WC()->cart->get_cart() as $key => $item) {
+                if (($item['mrhba_booking_type'] ?? '') !== 'organized_trip' && (int) ($item['mrhba_reservation_id'] ?? 0) === $id
+                    && hash_equals((string) ($item['mrhba_token'] ?? ''), $token)) {
+                    WC()->cart->set_quantity($key, 1, false);
+                    wp_send_json_success(['checkout_url' => wc_get_checkout_url()]);
+                    return;
+                }
+            }
+            $key = WC()->cart->add_to_cart($product_id, 1, 0, [], [
+                'mrhba_reservation_id' => $id, 'mrhba_token' => $token, 'mrhba_custom_price' => (float) $r['total_price'],
+            ]);
+            if (!$key) {
+                throw new RuntimeException('Cart unavailable');
+            }
+            wp_send_json_success(['checkout_url' => wc_get_checkout_url()]);
+        } catch (Throwable $e) {
+            wp_send_json_error(['message' => 'Unable to add this booking. Please review your tour selection.'], 409);
+        }
+    }
+
+    public function validate_checkout_cart() {
+        foreach (WC()->cart->get_cart() as $item) {
+            if (($item['mrhba_booking_type'] ?? '') === 'organized_trip' || empty($item['mrhba_reservation_id'])) {
+                continue;
+            }
+            try {
+                $this->validated_booking($item);
+            } catch (Throwable $e) {
+                wc_add_notice(__('Please review your tour booking before checkout.', 'city-tours-booking'), 'error');
+            }
+        }
+    }
+
+    public function validate_store_cart($errors, $cart) {
+        foreach ($cart->get_cart() as $item) {
+            if (($item['mrhba_booking_type'] ?? '') === 'organized_trip' || empty($item['mrhba_reservation_id'])) {
+                continue;
+            }
+            try {
+                $this->validated_booking($item);
+            } catch (Throwable $e) {
+                $errors->add('ctb_booking_invalid', __('Please review your tour booking before checkout.', 'city-tours-booking'));
+            }
+        }
+    }
+
+    public function release_cart_item($key, $cart) {
+        $item = $cart->get_cart()[$key] ?? null;
+        if (!$item || ($item['mrhba_booking_type'] ?? '') === 'organized_trip' || empty($item['mrhba_reservation_id'])) {
+            return;
+        }
+        try {
+            (new CityToursCityBookingTransaction())->release_owned((int) $item['mrhba_reservation_id'], $item['mrhba_token'] ?? '', CityToursCityBookingTransaction::session_id());
+        } catch (Throwable $e) {
+            // A failed release retains the short hold; never claim successful cleanup.
+            error_log('[CTB] Cart hold release failed');
+        }
+    }
+
+    public function release_cart($clear_persistent_cart = true) {
+        if (function_exists('WC') && WC()->cart) {
+            foreach (WC()->cart->get_cart() as $key => $item) {
+                $this->release_cart_item($key, WC()->cart);
             }
         }
     }
@@ -144,7 +251,8 @@ class CityTours_WC_Booking_Cart_Meta {
         }
 
         if (isset($values['mrhba_custom_price'])) {
-            $item->add_meta_data('_mrhba_custom_price', $values['mrhba_custom_price']);
+            $booking = $this->validated_booking($values);
+            $item->add_meta_data('_mrhba_custom_price', (float) $booking['total_price']);
             $item->add_meta_data('_mrhba_reservation_id', $values['mrhba_reservation_id'] ?? '');
             $item->add_meta_data('_mrhba_token', $values['mrhba_token'] ?? '');
         }

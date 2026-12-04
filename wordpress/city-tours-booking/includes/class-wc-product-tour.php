@@ -30,11 +30,8 @@ class WC_Product_Tour extends WC_Product_Simple {
      * Uniquement via le widget City Tours
      */
     public function is_purchasable() {
-        // Autoriser via notre endpoint
-        if (isset($_REQUEST['custom_price']) || isset($_REQUEST['reservation_id'])) {
-            return true;
-        }
-        return false;
+        // Booking ownership is enforced by cart validation; checkout has no POST price.
+        return parent::is_purchasable();
     }
     
     /**

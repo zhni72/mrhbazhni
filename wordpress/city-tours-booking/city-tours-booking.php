@@ -64,6 +64,7 @@ define('CTB_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('CTB_BOOKING_ENGINE_PATH', ABSPATH . 'city-tours-booking/');
 require_once plugin_dir_path(__FILE__) . 'admin/class-admin-manager.php';
 require_once CTB_PLUGIN_PATH . 'admin/includes/class-external-db.php';
+require_once CTB_PLUGIN_PATH . 'includes/class-city-booking-transaction.php';
 require_once CTB_PLUGIN_PATH . 'admin/includes/seasonal-pricing/seasonal-functions.php';
 require_once CTB_PLUGIN_PATH . 'admin/includes/seasonal-pricing/seasonal-core.php';
 require_once CTB_PLUGIN_PATH . 'admin/includes/seasonal-pricing/seasonal-ajax.php';
@@ -285,7 +286,7 @@ class CityToursBooking {
             error_log("📊 API Disponibilité - Tour: $tour_id, Date: $date, Participants: $participants");
             
             // Validation
-            if (!$tour_id || !$date || !$participants) {
+            if ($tour_id <= 0 || !$date || $participants < 1) {
                 return new WP_REST_Response([
                     'success' => false,
                     'error' => 'Paramètres manquants: tour_id, date, participants requis'
@@ -293,7 +294,8 @@ class CityToursBooking {
             }
             
             // Validation date
-            if (!DateTime::createFromFormat('Y-m-d', $date)) {
+            $parsed_date = DateTime::createFromFormat('!Y-m-d', $date);
+            if (!$parsed_date || $parsed_date->format('Y-m-d') !== $date) {
                 return new WP_REST_Response([
                     'success' => false,
                     'error' => 'Format de date invalide. Utilisez YYYY-MM-DD'
@@ -301,8 +303,8 @@ class CityToursBooking {
             }
             
             // Vérifier si la date est dans le futur
-            $selected_date = DateTime::createFromFormat('Y-m-d', $date);
-            $today = new DateTime();
+            $selected_date = DateTime::createFromFormat('!Y-m-d', $date);
+            $today = DateTime::createFromFormat('!Y-m-d', current_time('Y-m-d'));
             if ($selected_date < $today) {
                 return new WP_REST_Response([
                     'success' => true,
@@ -314,17 +316,7 @@ class CityToursBooking {
                 ], 200);
             }
             
-            // Vérifier si c'est un jour fermé (ex: lundi)
-            if ($selected_date->format('N') == 1) { // 1 = lundi
-                return new WP_REST_Response([
-                    'success' => true,
-                    'data' => [
-                        'available' => false,
-                        'message' => 'Fermé le lundi',
-                        'remaining_spots' => 0
-                    ]
-                ], 200);
-            }
+            // Opening weekdays belong to the selected time slot, not a global Monday rule.
             
             // ⭐ UTILISATION DU CAPACITY SERVICE
             $capacity_service = $this->get_capacity_service();
@@ -332,20 +324,16 @@ class CityToursBooking {
             if (!$capacity_service) {
                 error_log("❌ CapacityService non disponible");
                 return new WP_REST_Response([
-                    'success' => true,
-                    'data' => [
-                        'available' => true, // Fallback sécurisé
-                        'message' => 'Disponible',
-                        'remaining_spots' => 20
-                    ]
-                ], 200);
+                    'success' => false,
+                    'error' => 'Availability unavailable'
+                ], 503);
             }
             
             // Vérifier la capacité temps réel
             $available_slots = $capacity_service->checkRealTimeAvailability(
                 $tour_id, 
                 $date, 
-                $date . ' 00:00:00'
+                $participants
             );
             
             $is_available = $participants <= $available_slots;
@@ -363,38 +351,18 @@ class CityToursBooking {
                 ]
             ], 200);
             
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             error_log("💥 Erreur API disponibilité: " . $e->getMessage());
             return new WP_REST_Response([
                 'success' => false,
-                'error' => 'Erreur de vérification des disponibilités: ' . $e->getMessage()
+                'error' => 'Availability unavailable'
             ], 500);
         }
     }
     
     // ⭐ NOUVELLE MÉTHODE : Initialisation CapacityService
     private function get_capacity_service() {
-        try {
-            $capacity_service_path = CTB_BOOKING_ENGINE_PATH . 'app/services/CapacityService.php';
-            
-            if (!file_exists($capacity_service_path)) {
-                error_log("❌ Fichier CapacityService non trouvé: " . $capacity_service_path);
-                return null;
-            }
-            
-            require_once $capacity_service_path;
-            
-            if (!class_exists('CapacityService')) {
-                error_log("❌ Classe CapacityService non trouvée");
-                return null;
-            }
-            
-            return new CapacityService();
-            
-        } catch (Exception $e) {
-            error_log("❌ Erreur initialisation CapacityService: " . $e->getMessage());
-            return null;
-        }
+        return new CityToursCityBookingTransaction();
     }
     
     public function handle_booking_init_api($request) {
@@ -408,6 +376,15 @@ class CityToursBooking {
             $children = intval($params['children'] ?? 0);
             $currency = sanitize_text_field($params['currency'] ?? 'EUR');
             $total_participants = $adults + $children;
+
+            foreach (['tour_id', 'slot_id', 'adults', 'children'] as $key) {
+                if (!isset($params[$key]) || !is_scalar($params[$key]) || !preg_match('/\A\d+\z/D', (string) $params[$key])) {
+                    return $this->booking_init_error('Invalid booking quantities', 400);
+                }
+            }
+            if ($currency !== 'EUR' || get_woocommerce_currency() !== 'EUR') {
+                return $this->booking_init_error('Booking currency unavailable', 400);
+            }
 
             if ($tour_id <= 0 || empty($date)) {
                 return $this->booking_init_error('Missing required booking data', 400);
@@ -425,6 +402,9 @@ class CityToursBooking {
             if (!$date_check || $date_check->format('Y-m-d') !== $date) {
                 return $this->booking_init_error('Invalid date format', 400);
             }
+            if ($date < current_time('Y-m-d')) {
+                return $this->booking_init_error('Please choose a future tour date', 400);
+            }
 
             $wc_product_id = $this->get_wc_product_id_for_tour($tour_id);
             if ($wc_product_id <= 0) {
@@ -436,41 +416,44 @@ class CityToursBooking {
                 return $this->booking_init_error('Please choose an available time slot for this tour date', 400);
             }
 
-            $pricing = $this->calculate_server_booking_total($tour_id, $date, $adults, $children);
-            if (!$pricing || $pricing['total_price'] <= 0) {
-                return $this->booking_init_error('Invalid calculated price', 400);
+            if (function_exists('wc_load_cart') && (!WC()->session || !WC()->cart)) {
+                wc_load_cart();
             }
-
+            $session_id = CityToursCityBookingTransaction::session_id();
+            WC()->session->set_customer_session_cookie(true);
+            $request_id = $params['request_id'] ?? hash('sha256', implode('|', [$tour_id, $date, $slot_id, $adults, $children]));
+            if (!is_string($request_id) || !preg_match('/\A[a-f0-9]{32,64}\z/D', $request_id)) {
+                return $this->booking_init_error('Invalid booking request', 400);
+            }
+            $reservation_token = substr(hash_hmac('sha256', $session_id . '|' . $request_id, wp_salt('auth')), 0, 32);
             $capacity_service = $this->get_capacity_service();
-            if ($capacity_service) {
-                $available_slots = $capacity_service->checkRealTimeAvailability(
-                    $tour_id,
-                    $date,
-                    $date . ' 00:00:00'
-                );
-
-                if ($total_participants > $available_slots) {
-                    return $this->booking_init_error("Only {$available_slots} place(s) available", 400, [
-                        'remaining_spots' => $available_slots,
-                    ]);
-                }
-            }
-
-            $reservation_token = wp_generate_password(32, false, false);
-            $reservation_id = $this->create_checkout_reservation([
+            $reservation = $capacity_service->reserve([
                 'tour_id' => $tour_id,
                 'slot_id' => $slot_id,
                 'date' => $date,
                 'adults' => $adults,
                 'children' => $children,
-                'total_price' => $pricing['total_price'],
-                'currency' => $currency,
+                'session_id' => $session_id,
                 'reservation_token' => $reservation_token,
-            ]);
-
-            if ($reservation_id <= 0) {
-                return $this->booking_init_error('Reservation could not be created', 500);
-            }
+            ], function($tour) use ($tour_id, $slot_id, $date, $adults, $children, $wc_product_id) {
+                $limits = $this->validate_tour_participant_limits($tour_id, $adults, $children);
+                if (!$limits['valid'] || !$this->get_valid_time_slot($tour_id, $slot_id, $date)
+                    || (int) $tour['wc_product_id'] !== $wc_product_id) {
+                    throw new RuntimeException('Invalid booking');
+                }
+            }, function() use ($tour_id, $date, $adults, $children) {
+                return $this->calculate_server_booking_total($tour_id, $date, $adults, $children);
+            });
+            $reservation_id = (int) $reservation['reservation_id'];
+            $subtotal = round($adults * (float) $reservation['base_price_adult'] + $children * (float) $reservation['base_price_child'], 2);
+            $discount = round($subtotal - (float) $reservation['total_price'], 2);
+            $pricing = [
+                'adult_price' => (float) $reservation['base_price_adult'],
+                'child_price' => (float) $reservation['base_price_child'],
+                'subtotal' => $subtotal, 'discount_amount' => $discount,
+                'discount_rate' => $subtotal > 0 ? round(100 * $discount / $subtotal, 2) : 0,
+                'total_price' => (float) $reservation['total_price'],
+            ];
 
             return new WP_REST_Response([
                 'success' => true,
@@ -496,8 +479,11 @@ class CityToursBooking {
                     'currency' => $currency,
                 ],
             ], 200);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             error_log('City Tours Booking init endpoint error: ' . $e->getMessage());
+            if (in_array($e->getMessage(), ['Insufficient availability', 'Booking token conflict', 'Invalid booking', 'Tour unavailable'], true)) {
+                return $this->booking_init_error($e->getMessage(), 409);
+            }
             return $this->booking_init_error('Server error while creating reservation', 500);
         }
     }
@@ -611,6 +597,9 @@ class CityToursBooking {
         }
 
         if (!$this->time_slot_matches_date($slot['week_days'] ?? '', $date)) {
+            return null;
+        }
+        if ($date === current_time('Y-m-d') && (string) $slot['start_time'] <= current_time('H:i:s')) {
             return null;
         }
 
@@ -858,6 +847,8 @@ class CityToursBooking {
     }
 
     public function handle_reservation_api($request) {
+        // Preserve the route, but never claim a confirmed booking outside checkout.
+        return $this->handle_booking_init_api($request);
         global $wpdb;
         
         try {
@@ -1056,7 +1047,9 @@ class CityToursBooking {
             'ajax_url' => admin_url('admin-ajax.php'),
             'checkout_url' => function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : '',
             'api_base' => rest_url('city-tours/v1/'),
-            'booking_init_url' => rest_url('city-tours/v1/init-booking')
+            'booking_init_url' => rest_url('city-tours/v1/init-booking'),
+            'availability_url' => rest_url('city-tours/v1/availability'),
+            'booking_cart_url' => class_exists('WC_AJAX') ? WC_AJAX::get_endpoint('ctb_booking_cart') : ''
         ));
     }
     
@@ -1293,6 +1286,9 @@ class CityToursBooking {
     }
     
     public function direct_checkout() {
+        // Old clients must use the validated reservation/token path, never a client price.
+        wp_send_json_error('Please reload the tour page before booking.', 409);
+        return;
         try {
             if (!class_exists('WooCommerce') || !function_exists('wc_get_checkout_url')) {
                 wp_send_json_error('WooCommerce non disponible');

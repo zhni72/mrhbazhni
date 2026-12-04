@@ -1,0 +1,40 @@
+<?php
+if (getenv('FINAL01_QA') !== '1') exit(90);
+require '/var/www/html/wp-load.php';
+if (!WC()->session || !WC()->cart) wc_load_cart();
+$db=CityToursExternalDB::get_connection();
+$service=new CityToursCityBookingTransaction($db);
+$checks=0;
+function check($condition,$label) {if(!$condition)throw new RuntimeException($label);$GLOBALS['checks']++;echo "PASS $label\n";}
+$sid=CityToursCityBookingTransaction::session_id();
+$data=['tour_id'=>27,'slot_id'=>9,'date'=>'2099-06-17','adults'=>1,'children'=>0,'reservation_token'=>str_repeat('a',32),'session_id'=>$sid];
+$price=static fn()=>['adult_price'=>60,'child_price'=>30,'total_price'=>60];
+$r=$service->reserve($data,static function(){},$price);
+check($r['customer_name']==="\u{00C0} compl\u{00E9}ter au checkout",'historical placeholder remains byte compatible');
+check($service->checkRealTimeAvailability(27,'2099-06-17',1)===11,'live pending hold counted once');
+$db->query("UPDATE booking_locks SET expires_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 1 MINUTE)");
+check($service->checkRealTimeAvailability(27,'2099-06-17',1)===12,'expired unlinked pending does not retain inventory');
+$r2=$service->reserve($data,static function(){},$price);
+check($r2['reservation_id']===$r['reservation_id'],'same row reacquired');
+$customer=['customer_name'=>'Synthetic','customer_email'=>'qa@example.invalid','customer_phone'=>''];
+$product=(int)$db->query('SELECT wc_product_id FROM tours WHERE tour_id=27')->fetch_assoc()['wc_product_id'];
+check($service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'pending')===true,'first ownership claim');
+check($service->checkRealTimeAvailability(27,'2099-06-17',1)===11,'linked pending consumes durable inventory without hold double count');
+check($service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'pending')===false,'duplicate sync has no mutation');
+try {$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900002,$product,'EUR',60,$customer,'pending');throw new LogicException('Ownership not rejected');}catch(RuntimeException $e){check($e->getMessage()==='Booking order conflict','another order cannot steal ownership');}
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'confirmed');
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'pending');
+check($db->query('SELECT status FROM reservations')->fetch_assoc()['status']==='confirmed','repeated checkout cannot downgrade confirmation');
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'completed');
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'confirmed');
+check($db->query('SELECT status FROM reservations')->fetch_assoc()['status']==='completed','completed status protected');
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'cancelled');
+check($db->query('SELECT status FROM reservations')->fetch_assoc()['status']==='cancelled','completed refund/cancellation transition preserved');
+$service->sync_order((int)$r['reservation_id'],$data['reservation_token'],900001,$product,'EUR',60,$customer,'confirmed');
+check($db->query('SELECT status FROM reservations')->fetch_assoc()['status']==='cancelled','cancelled reservation cannot be resurrected');
+$organized=['mrhba_booking_type'=>'organized_trip','mrhba_custom_price'=>123];
+check(CityTours_WC_Booking_Cart_Meta::get_instance()->add_custom_price_to_cart($organized,$product)===$organized,'Organized cart input untouched');
+$db->query('DELETE FROM booking_locks');$db->query('DELETE FROM reservations');
+check((int)$db->query('SELECT COUNT(*) n FROM reservations')->fetch_assoc()['n']===0,'fixture reservations cleaned');
+check((int)$db->query("SELECT COUNT(*) n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()")->fetch_assoc()['n']===0,'no QA trigger remains');
+echo "DOMAIN_ASSERTIONS=$checks PASS\n";

@@ -18,6 +18,8 @@ class CityToursBooking {
         this.tourId = container.dataset.tourId;
         this.apiBase = window.ctb_ajax?.api_base || '/wp-json/city-tours/v1/';
         this.bookingInitUrl = window.ctb_ajax?.booking_init_url || this.apiBase + 'init-booking';
+        this.submitting = false;
+        this.availabilitySequence = 0;
         
         this.init();
     }
@@ -261,14 +263,34 @@ class CityToursBooking {
     }
 
     async processBooking(date, adults, children, slotId, totalPrice) {
+        if (this.submitting) return;
+        this.submitting = true;
+        let redirecting = false;
         let userErrorMessage = 'Erreur création réservation';
         try {
             this.setLoadingState(true);
             
             ctbDebug('📡 Étape 1 : Création réservation temporaire...');
             
+            const checkoutUrl = window.ctb_ajax?.checkout_url;
+            const cartUrl = window.ctb_ajax?.booking_cart_url;
+            if (!checkoutUrl || !cartUrl) throw new Error('Booking configuration unavailable');
+            const selection = [this.tourId, date, slotId, adults, children].join('|');
+            let requestId;
+            try {
+                const key = 'ctb-booking:' + selection;
+                requestId = window.sessionStorage.getItem(key);
+                if (!requestId) {
+                    requestId = Array.from(window.crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join('');
+                    window.sessionStorage.setItem(key, requestId);
+                }
+            } catch (_) {
+                // The server also has a stable session/selection fallback key.
+                requestId = undefined;
+            }
             const response = await fetch(this.bookingInitUrl, {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     tour_id: parseInt(this.tourId),
@@ -277,7 +299,8 @@ class CityToursBooking {
                     adults: adults,
                     children: children,
                     total_price: totalPrice,
-                    currency: 'EUR'
+                    currency: 'EUR',
+                    request_id: requestId
                 })
             });
             
@@ -292,7 +315,6 @@ class CityToursBooking {
             } catch (parseError) {
                 throw new Error('Invalid booking response');
             }
-            ctbDebug('✅ Réponse API:', result);
             
             if (!response.ok || !result || result.success !== true || !result.data || !result.data.reservation_id) {
                 // Only known public callback messages may reach the customer.
@@ -302,6 +324,10 @@ class CityToursBooking {
                     'Bookings require at least one adult.',
                     'Invalid child participant count.',
                     'Invalid date format',
+                    'Please choose a future tour date',
+                    'Insufficient availability',
+                    'Booking token conflict',
+                    'Tour unavailable',
                     'No WooCommerce product is mapped to this tour',
                     'Please choose an available time slot for this tour date',
                     'Invalid calculated price',
@@ -330,21 +356,20 @@ class CityToursBooking {
             
             ctbDebug('🛒 Préparation de l\'ajout au panier avec product_id:', productId, 'prix:', totalPrice);
             
-            // Vider le panier avant d'ajouter (évite les doublons)
-            ctbDebug('🗑️ Vidage du panier...');
-            await this.clearCart();
-            
-            const serverTotal = parseFloat(result.data.total_price || result.data.final_total || totalPrice);
+            const serverTotal = Number(result.data.total_price);
+            if (!Number.isFinite(serverTotal) || serverTotal <= 0 || result.data.currency !== 'EUR'
+                || typeof result.data.reservation_token !== 'string' || !/^[a-f0-9]{32}$/.test(result.data.reservation_token)) {
+                throw new Error('Invalid booking response');
+            }
 
             // Ajouter au panier
             const formData = new URLSearchParams();
             formData.append('product_id', productId);
             formData.append('quantity', '1');
-            formData.append('custom_price', serverTotal);
             formData.append('reservation_id', result.data.reservation_id);
             formData.append('token', result.data.reservation_token);
             
-            const addToCartResponse = await fetch('/?wc-ajax=add_to_cart', {
+            const addToCartResponse = await fetch(cartUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: formData,
@@ -355,56 +380,22 @@ class CityToursBooking {
                 throw new Error('Erreur HTTP ' + addToCartResponse.status);
             }
             
-            const responseText = await addToCartResponse.text();
-            ctbDebug('📦 Réponse add_to_cart:', responseText);
-            
-            // Vérifier que l'ajout a réussi
-            try {
-                const addResult = JSON.parse(responseText);
-                if (addResult.error) {
-                    throw new Error('Erreur WooCommerce: ' + JSON.stringify(addResult));
-                }
-            } catch (e) {
-                if (responseText.includes('error')) {
-                    throw new Error('Erreur WooCommerce: réponse inattendue');
-                }
+            const cartType = (addToCartResponse.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+            if (cartType !== 'application/json') throw new Error('Invalid cart response');
+            const addResult = await addToCartResponse.json();
+            if (!addResult || addResult.success !== true || !addResult.data?.checkout_url) {
+                throw new Error('Cart rejected');
             }
-            
-            window.location.href = '/checkout/';
+            redirecting = true;
+            window.location.href = checkoutUrl;
             
         } catch (error) {
             console.error('❌ Erreur dans processBooking');
             this.showMessage('❌ ' + userErrorMessage, 'error');
             this.setLoadingState(false);
+        } finally {
+            if (!redirecting) this.submitting = false;
         }
-    }
-
-    async clearCart() {
-        try {
-            // Méthode 1: via WC AJAX (si disponible)
-            const response = await fetch('/?wc-ajax=clear_cart', {
-                method: 'POST',
-                credentials: 'include'
-            });
-            
-            if (response.ok) {
-                return true;
-            }
-        } catch (e) {
-            ctbDebug('⚠️ clear_cart non disponible, tentative alternative');
-        }
-        
-        // Méthode 2: via redirect avec paramètre
-        try {
-            await fetch(window.location.href + '?clear_cart=1', {
-                method: 'GET',
-                credentials: 'include'
-            });
-        } catch (e) {
-            ctbDebug('⚠️ Impossible de vider le panier:', e);
-        }
-        
-        return false;
     }
 
     calculateTotal(adults, children) {
@@ -562,8 +553,23 @@ class CityToursBooking {
             return { available: true, message: "Check availability" };
         }
         
-        this.updateAvailabilityDisplay(true, "Available · Fast confirmation");
-        return { available: true, message: "Available" };
+        const sequence = ++this.availabilitySequence;
+        try {
+            const response = await fetch(window.ctb_ajax.availability_url, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+                body: JSON.stringify({ tour_id: this.tourId, date, participants })
+            });
+            if (!response.ok) throw new Error('Availability unavailable');
+            const result = await response.json();
+            if (result.success !== true || typeof result.data?.available !== 'boolean') throw new Error('Invalid availability');
+            if (sequence === this.availabilitySequence) {
+                this.updateAvailabilityDisplay(result.data.available, result.data.available ? 'Available' : 'Not available for these guests');
+            }
+            return result.data;
+        } catch (_) {
+            if (sequence === this.availabilitySequence) this.updateAvailabilityDisplay(false, 'Availability could not be checked');
+            return { available: false };
+        }
     }
 
     initAvailabilityCheck() {
@@ -611,8 +617,11 @@ class CityToursBooking {
 function initializeAllWidgets() {
     document.querySelectorAll('.ctb-booking-widget').forEach((widget, index) => {
         try {
+            if (widget.cityToursBooking) return;
+            widget.cityToursBooking = true;
             new CityToursBooking(widget);
         } catch (error) {
+            delete widget.cityToursBooking;
             console.error(`❌ Erreur widget ${index + 1}:`, error);
         }
     });

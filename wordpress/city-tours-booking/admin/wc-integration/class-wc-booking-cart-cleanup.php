@@ -26,17 +26,16 @@ class CityTours_WC_Booking_Cart_Cleanup {
 
     public function clear_cart_via_url() {
         if (isset($_GET['clear_cart']) && $_GET['clear_cart'] === '1') {
-            if (WC()->cart) {
-                WC()->cart->empty_cart();
-            }
-
-            $url = remove_query_arg('clear_cart', $_SERVER['REQUEST_URI']);
-            wp_redirect($url);
-            exit;
+            // GET requests must never mutate a customer's cart.
+            return;
         }
     }
 
     public function ajax_clear_cart() {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !check_ajax_referer('ctb_clear_cart', 'nonce', false)) {
+            wp_send_json_error(['message' => 'Invalid cart request'], 403);
+            return;
+        }
         if (WC()->cart) {
             WC()->cart->empty_cart();
             wp_send_json_success(['message' => 'Cart cleared']);

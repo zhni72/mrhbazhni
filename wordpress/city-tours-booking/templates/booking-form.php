@@ -32,9 +32,13 @@ if ($pricing_data && !empty($pricing_data['adult_price'])) {
     $child_price = floatval($pricing_data['child_price']);
     $current_season = sanitize_text_field($pricing_data['season_name']);
 } else {
-    error_log("❌ AUCUN PRIX - Fallback 250/125");
-    $adult_price = 250;
-    $child_price = 125;
+    $base = ctb_get_base_pricing($tour_id);
+    if (!$base) {
+        echo '<p class="ctb-slot-unavailable">Booking prices are currently unavailable. Please contact our team.</p>';
+        return;
+    }
+    $adult_price = (float) $base->adult_price;
+    $child_price = (float) $base->child_price;
     $current_season = 'Standard (prix par défaut)';
 }
 

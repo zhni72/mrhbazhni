@@ -35,12 +35,12 @@ function ctb_get_seasonal_pricing($tour_id, $date = null) {
 }
 
 function ctb_get_base_pricing($tour_id) {
-    $sql = "SELECT base_price_adult as adult_price, 
+    $sql = $GLOBALS['wpdb']->prepare("SELECT base_price_adult as adult_price,
                    base_price_child as child_price,
                    'Standard' as season_name
             FROM tours 
-            WHERE tour_id = $tour_id
-            LIMIT 1";
+            WHERE tour_id = %d AND status = 'active'
+            LIMIT 1", intval($tour_id));
     
     $base_price = CityToursExternalDB::get_row($sql);
     
@@ -49,11 +49,7 @@ function ctb_get_base_pricing($tour_id) {
     }
     
     error_log("⚠️ Fallback aux prix fixes");
-    return (object) [
-        'adult_price' => 250,
-        'child_price' => 125,
-        'season_name' => 'Standard'
-    ];
+    return null;
 }
 
 // Fonction pour initialiser automatiquement les années futures
