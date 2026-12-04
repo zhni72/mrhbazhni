@@ -1,29 +1,22 @@
 <?php
 /** Single transactional authority for the classic City booking path. */
 defined('ABSPATH') || exit;
+require_once __DIR__ . '/class-city-tour-schema-compatibility.php';
 
 final class CityToursCityBookingTransaction {
     private $db;
+    private $schema;
 
     public function __construct($db = null) {
         $this->db = $db ?: CityToursExternalDB::get_connection();
         if (!$this->db instanceof mysqli) {
             throw new RuntimeException('Booking service unavailable');
         }
+        $this->schema = new CityToursCityTourSchemaCompatibility($this->db);
     }
 
     private function statement($sql, array $values = []) {
-        $stmt = $this->db->prepare($sql);
-        if (!$stmt) {
-            throw new RuntimeException('Booking query failed');
-        }
-        if ($values) {
-            $stmt->bind_param(str_repeat('s', count($values)), ...$values);
-        }
-        if (!$stmt->execute()) {
-            throw new RuntimeException('Booking query failed');
-        }
-        return $stmt;
+        return $this->schema->statement($sql, $values);
     }
 
     private function row($sql, array $values = []) {
@@ -55,7 +48,7 @@ final class CityToursCityBookingTransaction {
             throw new RuntimeException('Tour unavailable');
         }
         // Organized inventory belongs exclusively to its frozen departure adapter.
-        if ($this->row('SELECT departure_id FROM tour_departures WHERE tour_id = ? LIMIT 1', [$tour_id])) {
+        if (!$this->schema->is_classic_tour($tour)) {
             throw new RuntimeException('Tour unavailable');
         }
         return $tour;
@@ -97,8 +90,12 @@ final class CityToursCityBookingTransaction {
     }
 
     public function requires_booking($product_id) {
-        return (bool) $this->row('SELECT t.tour_id FROM tours t WHERE t.wc_product_id=?
-            AND NOT EXISTS (SELECT 1 FROM tour_departures d WHERE d.tour_id=t.tour_id) LIMIT 1', [$product_id]);
+        $tours = $this->schema->rows('SELECT * FROM tours WHERE wc_product_id = ? LIMIT 2', [$product_id]);
+        if (!$tours) return false;
+        if (count($tours) !== 1 || !$this->schema->is_classic_tour($tours[0])) {
+            throw new RuntimeException('Tour unavailable');
+        }
+        return true;
     }
 
     private function ensure_hold($reservation, $session_id) {

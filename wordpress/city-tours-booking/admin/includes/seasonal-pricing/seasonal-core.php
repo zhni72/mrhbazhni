@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once dirname(__DIR__, 3) . '/includes/class-city-tour-schema-compatibility.php';
 
 // ✅ Nouvelle version - Requête préparée et sécurisée
 function ctb_get_seasonal_pricing($tour_id, $date = null) {
@@ -60,6 +61,18 @@ function ctb_initialize_future_seasons($years_ahead = 2) {
     
     $current_year = date('Y');
     $created_count = 0;
+
+    $db = CityToursExternalDB::get_connection();
+    if (!$db instanceof mysqli) return false;
+    $schema = new CityToursCityTourSchemaCompatibility($db);
+    $schema->table_present('seasonal_periods', true);
+    $has_departures = $schema->table_present('tour_departures');
+    $classic_ids = [];
+    foreach ($schema->rows("SELECT * FROM tours WHERE status = 'active'") as $tour) {
+        if ($schema->is_classic_tour($tour, $has_departures)) $classic_ids[] = (int) $tour['tour_id'];
+    }
+    if (!$classic_ids) return 0;
+    $placeholders = implode(',', array_fill(0, count($classic_ids), '?'));
     
     for ($i = 1; $i <= $years_ahead; $i++) {
         $target_year = $current_year + $i;
@@ -69,14 +82,10 @@ function ctb_initialize_future_seasons($years_ahead = 2) {
             SELECT COUNT(*) as count
             FROM tour_seasonal_pricing tsp
             INNER JOIN tours t ON t.tour_id = tsp.tour_id
-            WHERE YEAR(tsp.start_date) = $target_year
-            AND NOT EXISTS (
-                SELECT 1
-                FROM tour_departures td
-                WHERE td.tour_id = t.tour_id
-            )
+            WHERE YEAR(tsp.start_date) = ?
+            AND t.tour_id IN ($placeholders)
         ";
-        $result = CityToursExternalDB::get_row($check_sql);
+        $result = $schema->rows($check_sql, array_merge([$target_year], $classic_ids))[0] ?? null;
         
         if ($result && $result['count'] == 0) {
             // Créer les saisons pour cette année
@@ -86,8 +95,8 @@ function ctb_initialize_future_seasons($years_ahead = 2) {
                               t.tour_id,
                               p.period_name,
                               p.season_type,
-                              CONCAT($target_year, '-', LPAD(p.start_month, 2, '0'), '-', LPAD(p.start_day, 2, '0')),
-                              CONCAT($target_year, '-', LPAD(p.end_month, 2, '0'), '-', LPAD(p.end_day, 2, '0')),
+                              CONCAT(?, '-', LPAD(p.start_month, 2, '0'), '-', LPAD(p.start_day, 2, '0')),
+                              CONCAT(?, '-', LPAD(p.end_month, 2, '0'), '-', LPAD(p.end_day, 2, '0')),
                               ROUND(t.base_price_adult * p.multiplier, 2),
                               ROUND(t.base_price_child * p.multiplier, 2),
                               p.multiplier,
@@ -95,13 +104,11 @@ function ctb_initialize_future_seasons($years_ahead = 2) {
                           FROM tours t
                           CROSS JOIN seasonal_periods p
                           WHERE t.status = 'active'
-                          AND NOT EXISTS (
-                              SELECT 1
-                              FROM tour_departures td
-                              WHERE td.tour_id = t.tour_id
-                          )";
+                          AND t.tour_id IN ($placeholders)";
             
-            $result = CityToursExternalDB::query($insert_sql);
+            $stmt = $schema->statement($insert_sql, array_merge([$target_year, $target_year], $classic_ids));
+            $result = $stmt->affected_rows > 0;
+            $stmt->close();
             
             if ($result) {
                 error_log("✅ Saisons $target_year créées automatiquement");
