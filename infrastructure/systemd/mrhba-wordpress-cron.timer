@@ -1,0 +1,11 @@
+[Unit]
+Description=MRHBA WordPress scheduled-task timer
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Unit=mrhba-wordpress-cron.service
+
+[Install]
+WantedBy=timers.target

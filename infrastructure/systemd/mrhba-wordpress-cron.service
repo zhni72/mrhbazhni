@@ -1,0 +1,21 @@
+[Unit]
+Description=MRHBA WordPress controlled scheduled tasks
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mrhba-wp
+Group=mrhba-wp
+WorkingDirectory=/srv/mrhba/www/production
+ExecStart=/opt/remi/php83/root/usr/bin/php /srv/mrhba/www/production/wp-cron.php
+ExecStart=/opt/remi/php83/root/usr/bin/php /usr/local/bin/wp --path=/srv/mrhba/www/production --url=https://mrhbazhni.com action-scheduler run --hooks=woocommerce_cleanup_sessions,woocommerce_cleanup_rate_limits_wrapper,woocommerce_refresh_order_count_cache,woocommerce_refresh_product_count_cache --batch-size=10 --batches=1
+TimeoutStartSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/mrhba/shared/wordpress
+UMask=0027
+StandardOutput=journal
+StandardError=journal
