@@ -48,3 +48,21 @@ No credentials, private WordPress configuration,
 database exports or customer data belong in GitHub.
 
 Production deployment remains manual.
+
+## Final administrative policy
+
+- Dashboard application-file modifications disabled
+  using the native WordPress file_mod_allowed filter.
+- No FTP credentials required for the production
+  maintenance workflow.
+- Production releases remain administrator-controlled.
+- Action Scheduler past-due notice formatting uses a
+  temporary targeted compatibility filter.
+- Actual warning counts and destination links preserved.
+- Remove the compatibility filter after qualification
+  of a compatible vendor fix.
+- Existing selective Action Scheduler runner preserved.
+- Historical failed actions and deferred commercial
+  actions remain traceable.
+- Payment gateways remain disabled.
+
