@@ -1,4 +1,4 @@
-﻿# MRHBA-FINAL-02 — P1 Operational Continuity
+# MRHBA-FINAL-02 — P1 Operational Continuity
 
 Reference: MRHBA-ROADMAP-V4.1
 Date: 2026-12-05
@@ -48,3 +48,72 @@ No credentials, private WordPress configuration,
 database exports or customer data belong in GitHub.
 
 Production deployment remains manual.
+
+## Final administrative qualification - 2026-12-05
+
+The final administrative corrections were qualified on the VPS.
+
+### WordPress administration
+
+- Native file modification policy enabled.
+- Dashboard FTP update workflow resolved.
+- WordPress Plugins page visually confirmed.
+- Production maintenance remains administrator-controlled.
+
+### Action Scheduler
+
+- Existing selective WP-CLI runner preserved.
+- Four authorized technical hooks completed successfully.
+- Last successful execution: 2026-12-05 00:36:03 UTC.
+- Recurring systemd executions confirmed.
+- Completed actions increased from 366 to 370.
+- Historical failures remained at 32.
+- Past-due actions decreased from 16 to 12.
+- Remaining actions deferred pending qualification.
+
+### Provider notice correction
+
+- Missing formatting substitution identified.
+- Actual translation domain: woocommerce.
+- Temporary compatibility uses ngettext_woocommerce.
+- Actual provider rendering successfully qualified.
+- Real dashboard displayed 12 past-due actions.
+- Administrative destination URL generated correctly.
+- Vendor files and queue contents preserved.
+- Cron configuration unchanged.
+- Remove compatibility filter after qualified upstream fix.
+
+### Recorded qualification evidence
+
+Evidence recorded from the previous manual VPS intervention.
+
+    DASHBOARD_FILE_MODIFICATIONS=DISABLED
+    ADMIN_POLICY_QUALIFICATION=PASS
+    AS_SELECTED_TECHNICAL_HOOKS=PASS
+    AS_RECURRENT_RUNNER=PASS
+    AS_REAL_NOTICE_COUNT=12
+    AS_REAL_NOTICE=PASS
+    AS_REAL_NOTICE_LINK=PASS
+    AS_PLACEHOLDERS_REMOVED=PASS
+    AS_VISUAL_CONFIRMATION=PASS
+    AS_VENDOR_FILES_CHANGED=NO
+    AS_QUEUE_CHANGED=NO
+    CRON_CONFIGURATION_CHANGED=NO
+    ADMIN_FILE_POLICY=PRESERVED
+    P1_AS_NOTICE_CORRECTION=PASS
+    GITHUB_EXPORT=READY
+    P1_ADMIN_VPS=CLOSED
+
+### Remaining restrictions
+
+- Global Action Scheduler processing remains restricted.
+- Historical failures remain traceable.
+- Deferred actions require authorized recovery.
+- Commercial activation remains HOLD.
+- Payment gateways remain disabled.
+- Real provisioning remains outside P1.
+- No new paid checkout qualification performed.
+
+Qualified MU-plugin SHA256: f676650b643555775e96ff648a8d471ff90835a3d7e64735b1aeb7341916d95f
+
+P1 authorized operational scope is qualified.

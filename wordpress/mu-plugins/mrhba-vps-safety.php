@@ -76,3 +76,63 @@ add_filter(
     '__return_true',
     PHP_INT_MAX
 );
+
+/*
+ * Production application files are maintained
+ * through controlled administrator releases.
+ */
+add_filter(
+    'file_mod_allowed',
+    '__return_false',
+    PHP_INT_MAX
+);
+
+/*
+ * Temporary compatibility for the WooCommerce-bundled
+ * Action Scheduler past-due notice.
+ *
+ * Remove after deployment of the upstream formatting fix.
+ */
+add_filter(
+    'ngettext_woocommerce',
+    static function (
+        $translation,
+        $single,
+        $plural,
+        $number,
+        $domain
+    ) {
+        if (!is_admin()) {
+            return $translation;
+        }
+
+        if (
+            strpos($single, '<strong>Action Scheduler:</strong>') !== 0 ||
+            strpos($single, 'past-due action</a> found') === false ||
+            strpos($single, '%1$d') === false ||
+            strpos($single, '%2$s') === false
+        ) {
+            return $translation;
+        }
+
+        $url = add_query_arg(
+            [
+                'page'   => 'action-scheduler',
+                'status' => 'past-due',
+                'order'  => 'asc',
+            ],
+            admin_url('tools.php')
+        );
+
+        return str_replace(
+            ['%1$d', '%2$s'],
+            [
+                (string) absint($number),
+                esc_url($url),
+            ],
+            $translation
+        );
+    },
+    PHP_INT_MAX,
+    5
+);
